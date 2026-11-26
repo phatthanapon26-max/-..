@@ -1,0 +1,943 @@
+/* The ACC preview decorates the screen interface. Print media uses the existing styles. */
+@media screen {
+  :root, html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #edf5ff;
+    --card: #fbfdff;
+    --surface-soft: #e8f2ff;
+    --surface-warm: #e5f0ff;
+    --text: #10294b;
+    --navy: #10294b;
+    --muted: #4e6480;
+    --accent: #2059c4;
+    --blue: #2059c4;
+    --green: #087566;
+    --red: #b33755;
+    --border: #d6e4f5;
+    --glass-page: radial-gradient(ellipse at 83% 2%, #d4e8ff 0, transparent 43rem), linear-gradient(145deg,#e9f2ff,#f8fbff 63%,#edf5ff);
+    --glass-sidebar: linear-gradient(155deg,#ffffffdc,#edf5ffeb 58%,#f9fcffdb);
+    --glass-panel: linear-gradient(150deg,#fffffff2,#fcfdffe3 68%,#eaf4ffd9);
+    --glass-control: linear-gradient(160deg,#ffffffe6,#e8f2ffe6);
+    --glass-edge: #fff;
+    --glass-glow: #356dce24;
+    --glass-brand: linear-gradient(127deg,#1c69db 0%,#194dbb 55%,#143995 100%);
+    --login-center: #f3f8ff;
+    --login-backdrop: #dde9fe;
+    --login-surface: linear-gradient(158deg,#f2f7ff,#dce8fd);
+    --login-wave: #84bbff;
+    --login-wave-light: #f5fcff;
+    --chart-cash: #2661d1;
+    --chart-debt: #6b93ca;
+    --shadow: 0 2px 5px #173c6e08, 0 12px 30px #265ca711;
+    --shadow-lg: 0 20px 50px #25548c23;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0b1528;
+    --card: #15243b;
+    --surface-soft: #1d3150;
+    --surface-warm: #233b5e;
+    --text: #edf5ff;
+    --navy: #edf5ff;
+    --muted: #b2c4dc;
+    --accent: #9ecaff;
+    --blue: #9ecaff;
+    --green: #70d6bc;
+    --red: #ff9fb4;
+    --border: #304765;
+    --glass-page: radial-gradient(ellipse at 80% 1%,#1b3b69 0,transparent 44rem),linear-gradient(153deg,#101d33,#0b1528 60%,#101b32);
+    --glass-sidebar: linear-gradient(155deg,#172b49ed,#101c31ef 60%,#14233be8);
+    --glass-panel: linear-gradient(148deg,#1d304dee,#142239f5 67%,#172a45e8);
+    --glass-control: linear-gradient(158deg,#233957,#172842);
+    --glass-edge: #b6ddff35;
+    --glass-glow: #427fe832;
+    --glass-brand: linear-gradient(130deg,#275fc2,#203f9d 70%,#263e80);
+    --login-center: #263f68;
+    --login-backdrop: #0e1c34;
+    --login-surface: linear-gradient(158deg,#283e63,#192743);
+    --login-wave: #426fc3;
+    --login-wave-light: #9fceff;
+    --chart-cash: #7aadff;
+    --chart-debt: #819fc6;
+    --shadow: 0 2px 5px #040b1680, 0 12px 32px #040b165b;
+    --shadow-lg: 0 22px 55px #02091688;
+  }
+
+  body { background: var(--glass-page) fixed !important; }
+  #appShell .main { background: transparent !important; }
+  #appShell .marquee, #appShell .topbar { display: none !important; }
+  #appShell .content {
+    width: 100%;
+    max-width: 1420px !important;
+    padding: clamp(20px,2.7vw,40px) clamp(18px,3vw,46px) 48px !important;
+  }
+
+  #appShell .sidebar {
+    width: 244px !important;
+    flex: 0 0 244px !important;
+    top: 14px;
+    height: calc(100dvh - 28px) !important;
+    margin: 14px 0 14px 14px;
+    background: var(--glass-sidebar) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 24px;
+    box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow) !important;
+    backdrop-filter: blur(22px) !important;
+    -webkit-backdrop-filter: blur(22px) !important;
+  }
+  #appShell .sidebar-brand {
+    padding: 16px 14px 13px !important;
+    gap: 10px;
+    border: 0 !important;
+  }
+  #appShell .sidebar-brand, #appShell .sidebar-foot { background: transparent !important; }
+  #appShell .sidebar-brand .name { color: var(--text) !important; font-weight: 800; font-size: 16px; }
+  #appShell .sidebar-brand .name small { color: var(--muted) !important; font-size: 13px; margin-top: 3px; }
+  #appShell .sidebar-brand .logo {
+    background: #fff !important;
+    border: 1px solid #e3efff !important;
+    box-shadow: 0 3px 10px var(--glass-glow) !important;
+    border-radius: 13px;
+  }
+  #appShell .sidebar-brand .logo img { object-fit: contain; width: 100%; height: 100%; }
+
+  .preview-sidebar-tools {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 41px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  #appShell .sidebar-theme { grid-row: 1; grid-column: 1; }
+  #appShell .preview-sidebar-tools #notificationsBtn {
+    grid-row: 1;
+    grid-column: 2;
+    width: 41px !important;
+    height: 42px !important;
+    min-height: 42px;
+    border-radius: 13px;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+    background: var(--glass-control) !important;
+  }
+  .preview-sidebar-tools .pending-btn { display: none !important; }
+  #appShell .preview-sidebar-tools #modeTag {
+    grid-column: 1 / -1;
+    min-width: 0;
+    max-width: 100% !important;
+    width: fit-content;
+    font-size: 12px !important;
+    background: transparent !important;
+    color: var(--muted) !important;
+    border: 0 !important;
+    padding: 3px 2px !important;
+    cursor: default !important;
+  }
+  #appShell .sidebar .nav {
+    padding: 3px 9px 12px !important;
+    min-height: 0;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  #appShell .sidebar .nav-group-label {
+    margin: 13px 9px 5px !important;
+    font-size: 12px !important;
+  }
+  #appShell .sidebar .nav-item {
+    min-height: 40px;
+    padding: 7px 9px !important;
+    gap: 8px;
+    color: var(--text) !important;
+    border-radius: 12px !important;
+    font-size: 14px !important;
+    line-height: 1.45;
+  }
+  #appShell .sidebar .nav-item span { min-width: 0; }
+  #appShell .sidebar .nav-item svg { width: 17px; height: 17px; color: var(--accent) !important; }
+  #appShell .sidebar .nav-item:hover { background: var(--surface-soft) !important; }
+  #appShell .sidebar .nav-item.active {
+    background: var(--glass-brand) !important;
+    color: #fff !important;
+    box-shadow: inset 0 1px 0 #ffffff6b,0 4px 12px var(--glass-glow) !important;
+  }
+  #appShell .sidebar .nav-item.active svg { color: #eaf5ff !important; }
+  #appShell .sidebar .nav-item.active .badge { background: #ffffff37 !important; color: #fff !important; }
+  #appShell .sidebar-foot { padding: 9px 12px 12px; border-color: var(--border) !important; }
+  #appShell .sidebar-foot .user-chip { background: transparent !important; }
+  #appShell .sidebar-foot .un { color: var(--text) !important; }
+  #appShell .sidebar-foot .ur { color: var(--muted) !important; }
+  #appShell .sidebar-foot .avatar { background: var(--glass-brand) !important; }
+  #appShell #logoutBtn { min-height: 38px; color: var(--text) !important; justify-content: center; }
+
+  .theme-picker {
+    position: relative;
+    min-width: 0;
+    color: var(--text);
+    background: var(--glass-control);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    box-shadow: inset 0 1px 0 var(--glass-edge);
+  }
+  .theme-picker select {
+    width: 100%;
+    min-height: 40px;
+    appearance: none;
+    display: block;
+    padding: 6px 26px 7px 30px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .theme-picker option { color: var(--text); background: var(--card); }
+  .theme-picker > :is(svg,i) {
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    top: 50%;
+    left: 9px;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--accent);
+  }
+  .theme-picker > .theme-chevron { left: auto; right: 8px; }
+  .theme-picker > .theme-moon, html[data-theme="dark"] .theme-picker > .theme-sun { display: none; }
+  html[data-theme="dark"] .theme-picker > .theme-moon { display: block; }
+  .theme-picker select:focus-visible, #appShell button:focus-visible, #loginScreen button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  html[data-theme] #loginScreen {
+    isolation: isolate;
+    min-height: 100dvh;
+    padding: 66px 24px 42px !important;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 49%,var(--login-center),transparent 59%),var(--login-backdrop) !important;
+  }
+  .login-water { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: -1; }
+  .water-current {
+    position: absolute;
+    width: clamp(22rem,49vw,58rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 2px solid var(--login-wave-light);
+    background: radial-gradient(circle at 50% 50%,transparent 67%,var(--login-wave) 100%),var(--login-backdrop);
+    box-shadow: 0 0 0 18px color-mix(in srgb,var(--login-wave) 35%,transparent),0 0 0 20px var(--login-wave-light),0 18px 44px var(--glass-glow);
+  }
+  .water-current-upper { inset: auto auto 66% max(-31%,-31rem); }
+  .water-current-lower { inset: 73% max(-29%,-29rem) auto auto; }
+  .glass-drop {
+    position: absolute;
+    display: block;
+    width: var(--drop-size);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 28% 22%,var(--login-wave-light),transparent 52%),
+      radial-gradient(circle at 27% 34%,transparent 21%,color-mix(in srgb,var(--login-wave) 34%,transparent) 62%,var(--login-wave));
+    border: 1px solid var(--login-wave-light);
+    box-shadow: inset 0 1px 7px var(--login-wave-light),0 13px 26px var(--glass-glow);
+  }
+  .glass-drop-left { --drop-size: clamp(24px,5vw,72px); left: 18%; top: 63%; }
+  .glass-drop-right { --drop-size: clamp(70px,11vw,148px); right: 13%; top: 20%; }
+  .glass-drop-small { --drop-size: clamp(21px,3vw,42px); right: 24%; bottom: 28%; }
+  .login-theme {
+    position: absolute;
+    top: max(19px,env(safe-area-inset-top));
+    right: clamp(16px,4vw,54px);
+    background: var(--login-surface);
+    box-shadow: inset 0 1px 1px var(--login-wave-light),0 6px 16px var(--glass-glow);
+  }
+  html[data-theme] #loginScreen .login-card {
+    width: min(100%,390px);
+    max-width: none;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  #loginScreen .login-logo {
+    width: clamp(92px,11vw,122px) !important;
+    height: clamp(92px,11vw,122px) !important;
+    padding: 15px;
+    border-radius: 32% !important;
+    background: linear-gradient(145deg,#ffffff,#d8e8ff 74%,#ecf5ff) !important;
+    border: 1px solid #fff !important;
+    box-shadow: inset 0 1px 4px #fff,inset 0 -8px 16px #a6c5f35e,0 15px 30px #2f63b745 !important;
+    margin: 0 auto 17px !important;
+  }
+  #loginScreen .login-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+    filter: drop-shadow(0 4px 4px #1957b13d);
+  }
+  #loginScreen .login-brand-name {
+    color: var(--accent) !important;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: .14em;
+  }
+  html[data-theme] #loginScreen .login-card h1 {
+    color: var(--text) !important;
+    margin: 5px 0 0 !important;
+    font-size: clamp(26px,4.2vw,36px) !important;
+    line-height: 1.34 !important;
+    font-weight: 800 !important;
+  }
+  html[data-theme] #loginScreen .login-card .sub {
+    color: var(--muted) !important;
+    font-size: 15px !important;
+    margin: 8px 0 26px !important;
+  }
+  html[data-theme] #loginScreen .field label { font-size: 14px !important; color: var(--text) !important; }
+  .login-input { position: relative; }
+  .login-input > svg {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    color: var(--accent);
+    pointer-events: none;
+  }
+  html[data-theme] #loginScreen .field input {
+    min-height: 54px;
+    color: var(--text) !important;
+    font-size: 16px;
+    border-radius: 18px !important;
+    background: var(--login-surface) !important;
+    border: 1px solid var(--login-wave-light) !important;
+    box-shadow: inset 0 1px 3px var(--login-wave-light),0 7px 16px var(--glass-glow);
+  }
+  #loginScreen .field input::placeholder { color: var(--muted); }
+  #loginScreen .field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #loginScreen #loginCode { padding-inline: 47px 53px !important; }
+  #revealDemoCode {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: 5px 6px 5px auto;
+    width: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 13px;
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  #revealDemoCode svg { width: 20px; height: 20px; }
+  #revealDemoCode[aria-pressed="false"] [data-lucide="eye-off"],
+  #revealDemoCode[aria-pressed="true"] [data-lucide="eye"] { display: none; }
+  #revealDemoCode:hover { background: var(--surface-soft); }
+  #loginScreen #loginBtn {
+    border-radius: 999px !important;
+    min-height: 55px;
+    font-size: 18px;
+    background: linear-gradient(116deg,#137bdb,#2055d3 56%,#2534a9) !important;
+    box-shadow: inset 0 1px 2px #ddf7ff96,inset 0 -1px 0 #a3d4ff90,0 8px 18px #2b55cb4a !important;
+  }
+  .preview-role-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 23px 0 11px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .preview-role-label::before, .preview-role-label::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .preview-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #loginScreen .preview-roles .btn {
+    justify-content: center;
+    min-height: 47px;
+    font-size: 14px;
+    border-radius: 15px !important;
+    box-shadow: inset 0 1px 1px var(--login-wave-light),0 5px 12px var(--glass-glow);
+  }
+  html[data-theme] #loginScreen #loginPreviewNote { color: var(--muted) !important; font-size: 13px !important; margin: 14px 0 0 !important; }
+
+  #appShell .panel, #appShell .stat-card, #appShell .command-bar, #appShell .debtor-card, #appShell .payment-card {
+    background: var(--glass-panel) !important;
+    box-shadow: inset 0 1px 0 var(--glass-edge),var(--shadow) !important;
+  }
+  #appShell :is(.panel,.command-bar,.debtor-card,.payment-card) { border: 1px solid var(--border) !important; border-radius: 19px !important; }
+  #appShell .panel-head { background: transparent !important; }
+  #appShell .table-card { background-color: var(--card); }
+  #appShell .tbl th { background: var(--surface-soft) !important; color: var(--text) !important; }
+
+  #appShell .btn.btn-primary, #loginScreen .btn.btn-primary, #modalBox .btn.btn-primary {
+    background: var(--glass-brand) !important;
+    border-color: transparent !important;
+    color: #fff !important;
+    box-shadow: inset 0 1px 0 #ffffff5a,0 5px 13px var(--glass-glow) !important;
+  }
+  #appShell .btn.btn-ghost, #loginScreen .preview-roles .btn {
+    background: var(--glass-control) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+  }
+  #appShell .tabs .tab.active, #appShell .chart-ranges button[aria-pressed="true"] {
+    background: var(--glass-brand) !important;
+    color: #fff !important;
+    border-color: transparent !important;
+  }
+
+  #pageContent[data-page="dashboard"] { padding-top: clamp(14px,2.3vw,36px) !important; }
+  .acc-dashboard {
+    --overview-panel: linear-gradient(155deg,#fff,#fcfdff 74%,#f6faff);
+    --overview-glow: 0 10px 27px #214e8a12;
+    --overview-edge: #e3ebf7;
+    --overview-soft: #edf4ff;
+    --overview-strong: #1649aa;
+  }
+  html[data-theme="dark"] #appShell:has(.acc-dashboard) {
+    background: linear-gradient(135deg,#060f23ed 0%,#0c1a32b8 60%,#101f3c8f 100%), url(acc-water-at-dusk.webp) center / cover fixed;
+  }
+  html[data-theme="dark"] .acc-dashboard {
+    --overview-panel: linear-gradient(143deg,#1d2d4bea,#101c34eb 72%,#152444e0);
+    --overview-glow: 0 10px 31px #0409186e,inset 0 1px 0 #b8d9ff22;
+    --overview-edge: #45638b70;
+    --overview-soft: #1a2f50;
+    --overview-strong: #adceff;
+  }
+
+  #appShell .acc-dashboard .dashboard-hero {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    min-height: 0;
+    margin: 0 0 11px !important;
+    padding: 8px 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  #appShell .acc-dashboard .dashboard-hero::before, #appShell .acc-dashboard .dashboard-hero::after { display: none; }
+  #appShell .acc-dashboard .page-head { display: block; margin: 0 auto 0 0 !important; }
+  #appShell .acc-dashboard .page-head h2 {
+    color: var(--overview-strong) !important;
+    font-size: clamp(28px,3vw,43px) !important;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  html[data-theme="dark"] #appShell .acc-dashboard .page-head h2 {
+    background: linear-gradient(104deg,#7eb5ff,#eaf3ff 90%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #appShell .acc-dashboard .page-head .desc { color: var(--muted) !important; font-size: 16px !important; margin-top: 7px; }
+  .dashboard-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+    background: var(--overview-panel);
+    border: 1px solid var(--overview-edge);
+    border-radius: 999px;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .dashboard-date svg { width: 16px; height: 16px; color: var(--accent); }
+
+  #appShell #dashboardQuickMenu {
+    display: block !important;
+    margin: 0 0 16px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  #appShell #dashboardQuickMenu[hidden], #appShell #dashboardQuickMenu .btn[hidden] { display: none !important; }
+  #appShell #dashboardQuickMenu .command-actions {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  #appShell #dashboardQuickMenu .btn {
+    min-height: 42px !important;
+    padding: 7px 13px !important;
+    flex: 0 1 auto !important;
+    width: auto !important;
+    flex-direction: row !important;
+    border-radius: 999px !important;
+    font-size: 14px !important;
+  }
+  #appShell #dashboardQuickMenu .btn svg { width: 16px !important; height: 16px !important; }
+  #appShell #dashboardQuickMenu .btn-ghost { background: var(--overview-panel) !important; }
+
+  .acc-overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0,2.25fr) minmax(220px,1fr);
+    grid-template-areas: "today today" "trend payment" "employees pending" "totals totals" "schedule schedule";
+    gap: clamp(12px,1.3vw,20px);
+    align-items: stretch;
+  }
+  html[data-theme="dark"] .acc-overview-grid {
+    grid-template-columns: minmax(0,2.75fr) minmax(215px,1fr);
+    grid-template-areas: "today pending" "trend payment" "employees employees" "totals totals" "schedule schedule";
+  }
+  .acc-today { grid-area: today; }
+  .acc-trend { grid-area: trend; }
+  .acc-payment { grid-area: payment; }
+  .acc-pending { grid-area: pending; }
+  .acc-employees { grid-area: employees; }
+  .acc-totals { grid-area: totals; }
+  .acc-schedule { grid-area: schedule; }
+  #appShell .acc-overview-grid > .panel {
+    min-width: 0;
+    margin: 0 !important;
+    border-color: var(--overview-edge) !important;
+    border-radius: 23px !important;
+    background: var(--overview-panel) !important;
+    box-shadow: var(--overview-glow) !important;
+  }
+  #appShell .acc-overview-grid .panel-head { border-color: var(--overview-edge); }
+  #appShell .acc-overview-grid .panel-head h3, #appShell .acc-overview-grid h3 { font-size: 17px !important; color: var(--text); }
+  #appShell .acc-overview-grid .panel-body { min-width: 0; }
+  #appShell .acc-dashboard .stats-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4,minmax(0,1fr)) !important;
+    gap: clamp(9px,1.1vw,15px) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  #appShell .acc-dashboard .stat-card {
+    --stat-icon-bg: var(--overview-soft);
+    --stat-icon-fg: var(--accent);
+    min-width: 0 !important;
+    margin: 0;
+    border: 1px solid var(--overview-edge) !important;
+    border-radius: 22px !important;
+    padding: 13px clamp(11px,1.3vw,19px) 15px !important;
+    background: var(--overview-panel) !important;
+    box-shadow: var(--overview-glow) !important;
+  }
+  #appShell .acc-dashboard .stat-card::after { display: none; }
+  .acc-dashboard .stat-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    border-radius: 13px;
+    margin-bottom: 10px;
+    color: var(--stat-icon-fg,var(--accent));
+    background: var(--stat-icon-bg,var(--overview-soft));
+    box-shadow: inset 0 1px 0 var(--glass-edge);
+  }
+  .acc-dashboard .stat-icon svg { width: 19px; height: 19px; }
+  #appShell .acc-dashboard .stat-card .value {
+    color: var(--text) !important;
+    font-size: clamp(23px,2.5vw,34px) !important;
+    line-height: 1.25 !important;
+    font-weight: 800;
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+  }
+  .acc-dashboard .stat-card .value span { font-size: 13px; font-weight: 600; }
+  #appShell .acc-dashboard .stat-card .label { font-size: 14px !important; font-weight: 700 !important; color: var(--text) !important; }
+  #appShell .acc-dashboard .stat-card .sub { font-size: 12px !important; }
+  #appShell .acc-dashboard .stat-featured {
+    --stat-icon-bg: #ffffff29;
+    --stat-icon-fg: #fff;
+    background: radial-gradient(ellipse at 100% 0,#69a8ffb3,transparent 58%),linear-gradient(135deg,#236dde,#234cc1 68%,#173d99) !important;
+    border-color: #84b1f7 !important;
+    box-shadow: 0 11px 26px #245bcb40,inset 0 1px 1px #eef8ff90 !important;
+  }
+  html[data-theme="dark"] #appShell .acc-dashboard .stat-featured {
+    background: radial-gradient(ellipse at 86% 105%,#3e79f0a8,transparent 59%),linear-gradient(132deg,#244b9b,#152f6d 65%,#182c57) !important;
+    border-color: #5684dc !important;
+  }
+  #appShell .acc-dashboard .stat-featured :is(.value,.label,.sub) { color: #fff !important; }
+  #appShell .acc-dashboard .stat-featured::after {
+    display: block;
+    width: 110px;
+    height: 110px;
+    top: -45px;
+    right: -52px;
+    border: 1px solid #d1e8ff68 !important;
+    border-radius: 39%;
+    transform: rotate(-27deg);
+    box-shadow: 0 0 0 9px #c9dfff1c,0 0 0 18px #c9dfff14;
+  }
+
+  .acc-chart-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+  #appShell .acc-overview-grid .chart-toolbar { gap: 9px 14px; }
+  #appShell .acc-overview-grid .chart-title p { font-size: 13px; }
+  #appShell .acc-overview-grid .chart-ranges { background: var(--overview-soft); }
+  #appShell .acc-overview-grid .chart-ranges button { min-height: 37px; padding-inline: 8px; font-size: 13px; }
+  #appShell .acc-overview-grid .chart-ranges button svg { width: 17px; height: 17px; }
+  .acc-chart-unit { margin-left: auto; }
+  #appShell .acc-overview-grid .trend-chart { min-height: 0 !important; display: block; height: auto !important; }
+  #appShell .acc-overview-grid .chart-grid { stroke: var(--overview-edge) !important; }
+  #appShell .acc-overview-grid .chart-axis { fill: var(--muted) !important; font-size: 15px; }
+  #appShell .acc-overview-grid .cash-line { stroke: var(--chart-cash) !important; }
+  #appShell .acc-overview-grid .debt-line { stroke: var(--chart-debt) !important; }
+  #appShell .acc-overview-grid .cash-point { fill: var(--card) !important; stroke: var(--chart-cash) !important; }
+  #appShell .acc-overview-grid .debt-point { fill: var(--card) !important; stroke: var(--chart-debt) !important; }
+  .acc-overview-grid .cash-bar { fill: var(--chart-cash); }
+  .acc-overview-grid .debt-bar { fill: var(--chart-debt); }
+  .acc-overview-grid .chart-point:focus-visible { outline: 2px solid var(--accent); }
+  .acc-overview-grid .chart-readout { background: var(--overview-soft); }
+  #appShell .acc-overview-grid .chart-legend span > i,
+  #appShell .acc-overview-grid .donut-legend span::before { background: var(--chart-cash) !important; }
+  #appShell .acc-overview-grid .chart-legend .debt-key,
+  #appShell .acc-overview-grid .donut-legend .unpaid::before { background: var(--chart-debt) !important; }
+
+  .acc-payment-ring {
+    width: min(53%,155px);
+    min-width: 110px;
+    aspect-ratio: 1;
+    margin: 10px auto 19px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: conic-gradient(from 8deg,var(--chart-cash),color-mix(in srgb,var(--chart-cash) 67%,#49baff) var(--paid),var(--chart-debt) var(--paid));
+    box-shadow: 0 7px 20px var(--glass-glow);
+  }
+  .acc-payment-ring > div {
+    width: 78%;
+    aspect-ratio: 1;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    border-radius: 50%;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--overview-edge),inset 0 0 15px var(--glass-glow);
+  }
+  .acc-payment-ring b { font-size: clamp(25px,3vw,36px); line-height: 1.13; color: var(--overview-strong); }
+  .acc-payment-ring span { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  html[data-theme="dark"] #appShell .acc-overview-grid .acc-pending {
+    background: radial-gradient(ellipse at 63% -45%,#7db4f0,transparent 68%),linear-gradient(150deg,#344e7f,#162642 64%) !important;
+    border-color: #6185b5 !important;
+  }
+  .acc-pending-heading { display: flex; gap: 9px; align-items: center; }
+  .acc-pending-heading .stat-icon { width: 34px; height: 34px; margin: 0; }
+  .acc-pending-figure { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin: 8px 0; font-size: 14px; }
+  .acc-pending-figure strong { color: var(--text); font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .acc-pending-figure span { margin-left: auto; color: var(--muted); }
+  #appShell #dashboardApprovals { min-height: 38px; font-size: 13px; max-width: 100%; }
+  #appShell .acc-totals .stat-card { background: var(--overview-soft) !important; box-shadow: none !important; }
+  #appShell .acc-overview-grid .report-schedule { margin: 0; border-color: var(--overview-edge); background: var(--overview-panel); }
+
+  .preview-only-note { margin: 0 0 14px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); color: var(--text); }
+}
+
+@media screen and (min-width: 901px) and (max-width: 1250px) {
+  html[data-theme="dark"] #appShell .acc-today { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  html[data-theme="dark"] #appShell .acc-pending .panel-body { display: grid; align-content: center; height: 100%; }
+}
+
+@media screen and (max-width: 900px) {
+  #appShell .sidebar {
+    position: fixed !important;
+    inset: 0 auto 0 0 !important;
+    width: min(314px,88vw) !important;
+    height: 100dvh !important;
+    margin: 0;
+    border-radius: 0 21px 21px 0;
+    transform: translateX(-105%);
+    transition: transform .22s ease;
+  }
+  #appShell .sidebar.open { transform: translateX(0) !important; }
+  #appShell .sidebar .nav-item { min-height: 44px; }
+  #appShell .mobile-nav-scrim { background: #07152c73 !important; }
+  #appShell .topbar {
+    position: sticky !important;
+    top: 0;
+    display: flex !important;
+    align-items: center;
+    gap: 9px !important;
+    min-height: 60px !important;
+    padding: 7px 13px !important;
+    background: var(--glass-sidebar) !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--border) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+    box-shadow: none !important;
+  }
+  #appShell .topbar .menu-toggle {
+    position: static !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text);
+    background: var(--glass-control);
+  }
+  #appShell .topbar .page-title { min-width: 0; font-size: 14px !important; }
+  #appShell .topbar .page-title svg { color: var(--accent) !important; }
+  #appShell .content { padding: 17px 14px 36px !important; }
+  #appShell #dashboardQuickMenu .btn { min-height: 44px !important; }
+}
+
+@media screen and (max-width: 650px) {
+  .water-current { width: 20rem; }
+  .water-current-upper { inset: auto auto 79% -62%; }
+  .water-current-lower { inset: 81% -68% auto auto; }
+  .glass-drop-right { right: -38px; top: 19%; opacity: .75; }
+  .glass-drop-left { left: 5%; top: 79%; }
+  .glass-drop-small { display: none; }
+  #appShell:has(.acc-dashboard) { background-attachment: scroll !important; }
+  html[data-theme="light"] #appShell:has(.acc-dashboard) {
+    background: linear-gradient(180deg,#cce6ff 0,#edf6ff 175px,#f8fbff 370px);
+  }
+  #appShell .acc-dashboard .dashboard-hero { padding: 3px 0 !important; }
+  #appShell .acc-dashboard .page-head h2 { font-size: 29px !important; }
+  .dashboard-date { padding: 6px 8px; font-size: 12px; }
+  #appShell .acc-dashboard .stats-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  #appShell .acc-dashboard .stat-card { padding: 12px !important; }
+  #appShell .acc-dashboard .stat-card .value { font-size: 24px !important; }
+  #appShell .acc-overview-grid {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: "today" "trend" "payment" "pending" "employees" "totals" "schedule";
+  }
+  html[data-theme="dark"] #appShell .acc-overview-grid {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: "today" "pending" "trend" "payment" "employees" "totals" "schedule";
+  }
+  #appShell #dashboardQuickMenu .command-actions { gap: 6px; }
+  #appShell #dashboardQuickMenu .btn { padding-inline: 9px !important; font-size: 13px !important; }
+  #appShell .acc-overview-grid .chart-ranges button { min-height: 41px; }
+  #appShell .acc-overview-grid .chart-axis { font-size: 20px; }
+  #appShell .acc-employees .tbl { min-width: 580px !important; }
+}
+
+@media screen and (prefers-reduced-motion: reduce) {
+  #appShell .sidebar, #appShell .btn, #appShell .stat-card { transition: none !important; }
+  #appShell .btn:hover, #appShell .stat-card:hover { transform: none !important; }
+}
+
+@media screen {
+  html[data-theme] #loginScreen #loginForm .login-input input { padding-inline: 47px 13px !important; }
+  html[data-theme] #loginScreen #loginForm #loginPassword { padding-inline-end: 53px !important; }
+  html[data-theme] #loginScreen #loginAccountName { background: var(--surface-soft) !important; }
+  #loginAccountStatus:empty { display: none; }
+  #loginAccountStatus { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+  #loginError { margin-bottom: 10px; font-size: 14px; color: var(--red); }
+  .login-privacy { margin: 15px 0 0; font-size: 14px; color: var(--muted); }
+  .login-privacy summary { width: fit-content; margin-inline: auto; color: var(--accent); cursor: pointer; }
+  .login-privacy[open] {
+    padding: 11px 13px;
+    background: var(--login-surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+  }
+  .login-privacy p { margin-top: 7px; line-height: 1.55; overflow-wrap: anywhere; }
+  .login-privacy a { color: var(--accent); }
+
+  .session-notice[hidden] { display: none !important; }
+  .session-notice {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    z-index: 1200;
+    pointer-events: none;
+    background: #07162b57;
+  }
+  .session-notice-card {
+    width: min(340px,100%);
+    overflow: hidden;
+    border: 1px solid var(--glass-edge);
+    border-radius: 26px;
+    box-shadow: 0 20px 66px #081c4b66;
+    background: var(--card);
+    animation: session-notice-in .21s ease-out both;
+  }
+  @keyframes session-notice-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+  .session-notice-art {
+    display: grid;
+    place-items: center;
+    min-height: 119px;
+    background:
+      radial-gradient(circle at 50% 105%,#bce4ff45 0 55%,transparent 55.5%),
+      radial-gradient(circle at 22% 30%,#c9e7ff79 0 3px,transparent 4px),
+      radial-gradient(circle at 85% 55%,#bde7ff76 0 6px,transparent 7px),
+      linear-gradient(125deg,#1592e4,#1b47bb 72%,#1c3f9b);
+  }
+  .session-notice-art span {
+    display: grid;
+    place-items: center;
+    width: 68px;
+    height: 68px;
+    border: 1px solid #d9f4ffba;
+    border-radius: 23px;
+    background: #e4f7ff45;
+    box-shadow: inset 0 1px 2px #e9f8ffb0,0 9px 21px #10266761;
+    color: #fff;
+  }
+  .session-notice-art svg { width: 36px; height: 36px; }
+  .session-notice-copy { display: grid; gap: 4px; padding: 17px 15px 20px; text-align: center; overflow-wrap: anywhere; }
+  .session-notice-copy strong { font-size: 21px; color: var(--text); }
+  .session-notice-copy span { font-size: 16px; color: var(--muted); }
+
+  .district-field input:not([hidden]) { margin-top: 7px; }
+  .district-hint { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .district-hint a { color: var(--accent); font-weight: 700; }
+  #debtorVillageFilter, #extraDebtDistrict {
+    min-height: 42px;
+    max-width: 100%;
+    padding: 7px 10px;
+    color: var(--text);
+    background: var(--glass-control);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    font: inherit;
+  }
+  #appShell .village-settings .village-setting-row {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(130px,.65fr) minmax(150px,.8fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .village-settings .village-setting-row strong { overflow-wrap: anywhere; }
+  .village-settings .village-setting-row .field { margin: 0; }
+  .village-settings .village-add { margin: 20px 0 5px; }
+  #saveVillageCodes { margin-top: 12px; }
+}
+
+@media screen and (max-width: 900px) {
+  #appShell #pageContent :is(.filter-chips,.tabs) { flex-wrap: wrap !important; overflow: visible !important; }
+  #appShell #pageContent .filter-chips select { width: 100%; }
+  #appShell #pageContent[data-page^="debtors"] .page-head .actions {
+    display: grid !important;
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    width: 100%;
+    gap: 7px;
+  }
+  #appShell #pageContent[data-page^="debtors"] .page-head .actions .btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    white-space: normal;
+    justify-content: center;
+  }
+  #appShell #pageContent .debtor-card .dc-head { display: flex !important; }
+  #appShell #pageContent .debtor-card :is(.cname,.cmeta) { overflow-wrap: anywhere; }
+  #appShell #pageContent .debtor-card .cmeta { font-size: 14px !important; line-height: 1.55; }
+  #appShell #pageContent .debtor-card .tbl-scroll {
+    overflow: visible !important;
+    padding: 0 10px 10px;
+  }
+
+  #pageContent .debtor-card .debt-detail-table,
+  #pageContent .tbl-wrap table[data-mobile-table] {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    border: 0 !important;
+  }
+  #pageContent .debtor-card .debt-detail-table thead,
+  #pageContent table[data-mobile-table] thead {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%);
+    white-space: nowrap !important;
+  }
+  #pageContent .debtor-card .debt-detail-table tbody,
+  #pageContent table[data-mobile-table] tbody { display: grid !important; gap: 8px; padding: 0 !important; }
+  #pageContent .debtor-card .debt-detail-table tbody tr,
+  #pageContent table[data-mobile-table] tbody tr {
+    display: grid !important;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 7px 0 !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 13px !important;
+    background: var(--card) !important;
+  }
+  #pageContent table[data-mobile-table] tbody tr { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #pageContent .debtor-card .debt-detail-table tbody td,
+  #pageContent table[data-mobile-table] tbody td {
+    display: grid !important;
+    align-content: start;
+    min-width: 0 !important;
+    max-width: none !important;
+    width: auto !important;
+    min-height: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 6px 7px !important;
+    font-size: 14px !important;
+    line-height: 1.42 !important;
+    color: var(--text);
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  #pageContent .debtor-card .debt-detail-table tbody tr:nth-child(even)>td { background: transparent !important; }
+  #pageContent .debtor-card .debt-detail-table tbody td[data-mobile-label]::before,
+  #pageContent table[data-mobile-table] td[data-mobile-label]::before {
+    position: static !important;
+    content: attr(data-mobile-label) !important;
+    display: block !important;
+    font-size: 13px !important;
+    font-weight: 600;
+    text-align: left;
+    color: var(--muted);
+    white-space: normal !important;
+    overflow-wrap: normal;
+    margin-bottom: 2px;
+  }
+  #pageContent .debtor-card .debt-detail-table td:first-child,
+  #pageContent .debtor-card .debt-detail-table td:nth-child(6) { grid-row: 1; grid-column: span 2; font-weight: 700; }
+  #pageContent .debtor-card .debt-detail-table td:nth-child(6) b { font-size: 17px !important; }
+  #pageContent .debtor-card .debt-detail-table tbody td:last-child {
+    grid-column: 1 / -1;
+    padding: 3px 7px !important;
+  }
+  #pageContent .debtor-card .debt-detail-table td:last-child .btn {
+    min-height: 43px !important;
+    padding: 7px 12px !important;
+    font-size: 14px !important;
+    width: 100% !important;
+    justify-content: center;
+  }
+  #pageContent .tbl-wrap:has(table[data-mobile-table]) { overflow: visible !important; border: 0 !important; }
+  #pageContent table[data-mobile-table] td .btn { max-width: 100%; white-space: normal !important; }
+
+  #appShell .village-settings .village-setting-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .village-settings .village-setting-row strong { grid-column: 1 / -1; }
+}
+
+@media screen and (max-width: 360px) {
+  #pageContent .debtor-card .debt-detail-table tbody tr { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #pageContent .debtor-card .debt-detail-table td:first-child,
+  #pageContent .debtor-card .debt-detail-table td:nth-child(6) { grid-column: span 1; }
+}
+
+@media screen and (prefers-reduced-motion: reduce) {
+  .session-notice-card { animation: none; }
+}

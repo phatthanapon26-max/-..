@@ -1,8 +1,95 @@
-(function(root){'use strict';
-function money(v){const n=Number(v);return Number.isFinite(n)?n:0;}
-function series(cash,debt,today,count=7){count=[7,14,30].includes(Number(count))?Number(count):7;const result=[];for(let i=count-1;i>=0;i--){const date=new Date(today+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-i);const key=date.toISOString().slice(0,10);const sales=cash.filter(r=>r.deliveryDate===key),debts=debt.filter(r=>r.debtDate===key);result.push({date:key,cash:sales.reduce((sum,r)=>sum+money(r.jugAmount)+money(r.packAmount),0),debt:debts.reduce((sum,r)=>sum+money(r.total),0),jugs:sales.concat(debts).reduce((sum,r)=>sum+money(r.jugs),0)});}return result;}
-function chart(days){const width=660,height=220,top=18,bottom=176,left=36,right=640,max=Math.max(1,...days.map(d=>Math.max(d.cash,d.debt))),step=(right-left)/Math.max(days.length-1,1),point=(d,i,key)=>[left+i*step,bottom-(d[key]/max)*(bottom-top)],line=key=>days.map((d,i)=>point(d,i,key).join(',')).join(' ');let grid='';for(let i=0;i<4;i++){const y=bottom-i*(bottom-top)/3;grid+='<line x1="'+left+'" y1="'+y+'" x2="'+right+'" y2="'+y+'" class="chart-grid"/>';}
-const marks=days.map((d,i)=>{const [x,y]=point(d,i,'cash'),dy=point(d,i,'debt')[1],label=d.date.slice(8)+'/'+d.date.slice(5,7);return '<g class="chart-point" tabindex="0" data-day="'+i+'" aria-label="วันที่ '+label+' เงินสด '+d.cash+' บาท ลูกหนี้ '+d.debt+' บาท"><title>วันที่ '+label+' · เงินสด '+d.cash.toLocaleString('th-TH')+' บาท · ลูกหนี้ '+d.debt.toLocaleString('th-TH')+' บาท</title><rect x="'+(x-step/2)+'" y="'+top+'" width="'+Math.max(step,14)+'" height="'+(bottom-top)+'" fill="transparent"/><circle cx="'+x+'" cy="'+y+'" r="4" class="cash-point"/><circle cx="'+x+'" cy="'+dy+'" r="4" class="debt-point"/>'+(i===0||i===days.length-1||days.length<=7?'<text x="'+x+'" y="205" text-anchor="middle">'+label+'</text>':'')+'</g>';}).join('');
-return '<svg class="trend-chart" viewBox="0 0 '+width+' '+height+'" role="group" aria-label="กราฟเงินสดและลูกหนี้รายวัน"><defs><linearGradient id="cashFade" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#16a976" stop-opacity=".2"/><stop offset="100%" stop-color="#16a976" stop-opacity="0"/></linearGradient></defs>'+grid+'<polygon points="'+left+','+bottom+' '+line('cash')+' '+right+','+bottom+'" fill="url(#cashFade)"/><polyline points="'+line('cash')+'" class="cash-line"/><polyline points="'+line('debt')+'" class="debt-line"/>'+marks+'</svg>';}
-const api={series,chart};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FreshyDashboard=api;
-})(typeof window!=='undefined'?window:globalThis);
+(function (root) {
+  'use strict';
+
+  function money(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? amount : 0;
+  }
+
+  function series(cash, debt, today, count = 7) {
+    const length = [7, 14, 30].includes(Number(count)) ? Number(count) : 7;
+    const result = [];
+    for (let offset = length - 1; offset >= 0; offset--) {
+      const date = new Date(today + 'T12:00:00Z');
+      date.setUTCDate(date.getUTCDate() - offset);
+      const key = date.toISOString().slice(0, 10);
+      const sales = cash.filter(row => row.deliveryDate === key);
+      const debts = debt.filter(row => row.debtDate === key);
+      result.push({
+        date: key,
+        cash: sales.reduce((sum, row) => sum + money(row.jugAmount) + money(row.packAmount), 0),
+        debt: debts.reduce((sum, row) => sum + money(row.total), 0),
+        jugs: sales.concat(debts).reduce((sum, row) => sum + money(row.jugs), 0)
+      });
+    }
+    return result;
+  }
+
+  function chart(days, style = 'line') {
+    const left = 59;
+    const right = 640;
+    const top = 15;
+    const bottom = 186;
+    const minValue = Math.min(0, ...days.flatMap(day => [day.cash, day.debt]));
+    const maxValue = Math.max(1, ...days.flatMap(day => [day.cash, day.debt]));
+    const step = Math.pow(10, Math.floor(Math.log10((maxValue - minValue) / 4)));
+    const interval = Math.ceil((maxValue - minValue) / (4 * step)) * step;
+    const min = Math.floor(minValue / interval) * interval;
+    const max = Math.ceil(maxValue / interval) * interval;
+    const barMode = style === 'bar';
+    const slot = (right - left) / days.length;
+    const xFor = index => left + (index + .5) * slot;
+    const yFor = value => bottom - (value - min) / (max - min) * (bottom - top);
+    const baseline = yFor(0);
+    const axisFormatter = new Intl.NumberFormat('th-TH', { notation: max >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 });
+
+    let axis = '';
+    const tickCount = Math.round((max - min) / interval);
+    for (let i = 0; i <= tickCount; i++) {
+      const value = min + interval * i;
+      const y = yFor(value);
+      axis += `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" class="chart-grid"/>
+        <text class="chart-axis" x="${left - 9}" y="${y + 4}" text-anchor="end">${axisFormatter.format(value)}</text>`;
+    }
+
+    function points(key) {
+      return days.map((day, index) => xFor(index) + ',' + yFor(day[key])).join(' ');
+    }
+
+    function mark(key, x, value) {
+      const y = yFor(value);
+      if (!barMode) return `<circle cx="${x}" cy="${y}" r="4" class="${key}-point"/>`;
+      if (!value) return '';
+      const width = Math.min(18, slot * .32);
+      const start = key === 'cash' ? x - width - 1 : x + 1;
+      return `<rect class="trend-bar ${key}-bar" x="${start}" y="${Math.min(baseline, y)}" width="${width}" height="${Math.abs(y - baseline)}" rx="3"/>`;
+    }
+
+    const marks = days.map((day, index) => {
+      const x = xFor(index);
+      const label = day.date.slice(8) + '/' + day.date.slice(5, 7);
+      const description = `วันที่ ${label} · เงินสด ${day.cash.toLocaleString('th-TH')} บาท · ลูกหนี้ ${day.debt.toLocaleString('th-TH')} บาท`;
+      const labelInterval = Math.ceil(days.length / 7);
+      const showLabel = index === days.length - 1 || (index % labelInterval === 0 && index < days.length - 1 - labelInterval / 2);
+      return `<g class="chart-point" tabindex="0" data-day="${index}" aria-label="${description}">
+        <title>${description}</title>
+        <rect x="${x - slot / 2}" y="${top}" width="${slot}" height="${bottom - top}" fill="transparent"/>
+        ${mark('cash', x, day.cash)}${mark('debt', x, day.debt)}
+        ${showLabel ? `<text class="chart-axis" x="${x}" y="211" text-anchor="middle">${label}</text>` : ''}
+      </g>`;
+    }).join('');
+
+    const lines = barMode ? '' : `<polygon points="${xFor(0)},${baseline} ${points('cash')} ${xFor(days.length - 1)},${baseline}" fill="url(#cashFade)"/>
+      <polyline points="${points('cash')}" class="cash-line"/><polyline points="${points('debt')}" class="debt-line"/>`;
+    return `<svg class="trend-chart" viewBox="0 0 660 220" role="group" aria-label="กราฟ${barMode ? 'แท่ง' : 'เส้น'}เงินสดและลูกหนี้รายวัน">
+      <defs><linearGradient id="cashFade" x2="0" y2="1">
+        <stop offset="0%" stop-color="var(--chart-cash)" stop-opacity=".25"/><stop offset="100%" stop-color="var(--chart-cash)" stop-opacity="0"/>
+      </linearGradient></defs>
+      ${axis}${lines}${marks}
+    </svg>`;
+  }
+
+  const api = { series, chart };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.FreshyDashboard = api;
+})(typeof window !== 'undefined' ? window : globalThis);

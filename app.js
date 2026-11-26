@@ -10,9 +10,22 @@
 let dashboardDays=7,notificationHistory=[],adminScheduleTimer=null,backupBusy=false,backupFolder=null,backupFolderLoaded=false,lastScheduledAttempt=0;
 // Lucide retains its source attribute on generated SVGs; render only new placeholders.
 function renderIcons(){
+ labelMobileTables();
  if(!window.lucide||!document.querySelector('i[data-lucide]'))return;
  document.querySelectorAll('svg[data-lucide]').forEach(icon=>icon.removeAttribute('data-lucide'));
  lucide.createIcons();
+}
+function labelMobileTables() {
+  document.querySelectorAll('#pageContent .tbl-wrap table.tbl:not([data-mobile-table])').forEach(table => {
+    if (table.closest('.doc-page') || table.tHead?.rows.length !== 1) return;
+    const headers = [...table.tHead.rows[0].cells];
+    const bodyRows = [...table.tBodies].flatMap(body => [...body.rows]);
+    if (!headers.length || headers.some(cell => cell.colSpan !== 1) || bodyRows.some(row =>
+      row.cells.length !== headers.length || [...row.cells].some(cell => cell.colSpan !== 1)
+    )) return;
+    bodyRows.forEach(row => [...row.cells].forEach((cell,index) => cell.dataset.mobileLabel = headers[index].textContent.trim()));
+    table.dataset.mobileTable = '';
+  });
 }
 function bindSearch(input,onValue,render){
  let timer;
@@ -47,35 +60,154 @@ async function preparePrint(html,docNo,showQr){
  closeModal();const previousTitle=document.title;document.title=docNo+' '+DB.settings.business.name;window.addEventListener('afterprint',()=>{document.title=previousTitle;},{once:true});if(document.fonts)await document.fonts.ready;await Promise.all([...$('#printArea').querySelectorAll('img')].map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;setTimeout(resolve,5000);})));window.print();
  }catch(e){if(button&&button.isConnected){button.disabled=false;button.textContent='ลองเตรียมเอกสารอีกครั้ง';}toast(e.message,'error');}
 }
-function askContinueDebtor(area){
- openModal('<div class="modal-head"><h3>บันทึกเรียบร้อยแล้ว</h3></div><div class="modal-body"><p>ต้องการเพิ่มรายการลูกหนี้ต่ออีกหรือไม่?</p><p class="help-text">Enter = เพิ่มต่อ · Backspace / Delete = เสร็จสิ้น</p></div><div class="modal-foot"><button class="btn btn-ghost" id="finishDebtorEntry">ยกเลิก / เสร็จสิ้น</button><button class="btn btn-primary" id="continueDebtorEntry">ยืนยันเพิ่มต่อ</button></div>');
- const box=$('#modalBox');const finish=()=>{closeModal();$('#addDebtorBtn')?.focus();};$('#finishDebtorEntry').onclick=finish;$('#continueDebtorEntry').onclick=()=>openAddDebtor(area);
- box.tabIndex=-1;box.focus();box.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();openAddDebtor(area);}else if(['Backspace','Delete','Escape'].includes(e.key)){e.preventDefault();e.stopPropagation();finish();}};
-}
-async function ensureVillage(name){
- const found=DB.villages.find(v=>v.name.trim()===name);if(found){const code=FreshyFeatures.villageCode(DB.villages,name);if(!found.code&&isAdmin()){dbUpdate('villages',found.id,{code});if(authIdentity&&!(await flushOnline()))throw Error('รหัสหมู่บ้านยังรอส่ง กรุณาตรวจสถานะฐานข้อมูล');}return {...found,code};}
- if(isAdmin()||!authIdentity){const row=dbAdd('villages',{name,code:FreshyFeatures.villageCode(DB.villages,name),createdBy:me().id});if(authIdentity&&!(await flushOnline()))throw Error('รหัสหมู่บ้านยังรอส่ง กรุณาตรวจฐานข้อมูลก่อนบันทึกลูกหนี้');return row;}
- const result=await apiRequest('/api/village',{method:'POST',body:JSON.stringify({name})});await supabaseFetch();return result.village;
+async function ensureVillage(name, district = '') {
+  const existing = FreshyDistricts.findVillage(DB.villages, name);
+  const code = existing?.code || FreshyFeatures.villageCode(DB.villages, existing?.name || name);
+  if (existing) {
+    const patch = {};
+    if (!existing.code && isAdmin()) patch.code = code;
+    if (district && !districtOf(existing.name)) {
+      if (authIdentity && !isAdmin()) {
+        const result = await apiRequest('/api/village', { method:'POST', body:JSON.stringify({ name:existing.name, district }) });
+        await supabaseFetch();
+        return result.village;
+      }
+      patch.district = district;
+    }
+    if (Object.keys(patch).length) {
+      dbUpdate('villages', existing.id, patch);
+      if (authIdentity && !(await flushOnline())) throw Error('ข้อมูลหมู่บ้านยังรอส่ง กรุณาตรวจสถานะฐานข้อมูล');
+    }
+    return { ...existing, ...patch, code };
+  }
+  if (isAdmin() || !authIdentity) {
+    const row = dbAdd('villages', { name, code, ...(district ? { district } : {}), createdBy: me().id });
+    if (authIdentity && !(await flushOnline())) throw Error('ข้อมูลหมู่บ้านยังรอส่ง กรุณาตรวจฐานข้อมูลก่อนบันทึกลูกหนี้');
+    return row;
+  }
+  const result = await apiRequest('/api/village', { method:'POST', body:JSON.stringify({ name, district }) });
+  await supabaseFetch();
+  return result.village;
 }
 function attachCsv(){
- const pages=['debtorsNai','debtorsOther','customersNai','customersOther','paymentsNai','paymentsOther','cashsales'];if(!pages.includes(currentPage)||$('#exportCsv'))return;
+ const pages=[...Object.keys(DEBT_REGIONS),'customersNai','customersOther','paymentsNai','paymentsOther','cashsales'];if(!pages.includes(currentPage)||$('#exportCsv'))return;
  const target=$('#pageContent .actions')||$('#pageContent .page-head');if(!target)return;const button=document.createElement('button');button.id='exportCsv';button.className='btn btn-ghost btn-sm csv-btn';button.textContent='ส่งออก CSV';target.append(button);
- button.onclick=()=>{const area=currentPage.endsWith('Nai')?'nai':'other';let headers,rows;
+ button.onclick=()=>{const area=currentPage.endsWith('Nai')?'nai':'other',region=DEBT_REGIONS[currentPage];let headers,rows;
  if(currentPage.startsWith('customers')){let data=DB.customers.filter(x=>x.area===area);const query=custSearch[area]||'';if(query)data=data.filter(x=>x.name.includes(query)||String(x.code||'').toLowerCase().includes(query.toLowerCase()));if(custCredit[area]!=='all')data=data.filter(x=>creditStatus(x.id).txt===custCredit[area]);headers=['รหัสลูกค้า','ชื่อลูกค้า','หมู่ที่','หมู่บ้าน','รหัสหมู่บ้าน','ที่อยู่','วันที่บันทึก'];rows=data.map(x=>[x.code,x.name,x.moo,x.village,x.villageCode,x.address,x.createdAt]);}
  else if(currentPage==='cashsales'){const data=scopeRows(DB.cashsales).filter(x=>x.deliveryDate===cashDateFilter);headers=['รหัสลูกค้า','ชื่อลูกค้า','วันที่ส่ง','หมู่ที่','หมู่บ้าน','ถัง','แพ็ค','เงินถัง','เงินแพ็ค','ยอดรวม'];rows=data.map(x=>[x.customerCode,x.customerName,x.deliveryDate,x.moo,x.village,x.jugs,x.packs,x.jugAmount,x.packAmount,Number(x.jugAmount||0)+Number(x.packAmount||0)]);}
- else{const paid=currentPage.startsWith('payments');let data=scopeRows(DB.debtors).filter(x=>x.area===area&&x.status===(paid?'paid':'unpaid'));const query=paid?paySearch:debtorSearch;if(query)data=data.filter(x=>x.customerName.includes(query));if(!paid&&debtorFilter[area]!=='all')data=data.filter(x=>String(area==='nai'?x.moo:x.village)===debtorFilter[area]);const customers=new Map(DB.customers.map(x=>[x.id,x]));headers=['รหัสลูกค้า','ชื่อลูกหนี้','วันที่ค้าง','หมู่ที่','หมู่บ้าน','รหัสหมู่บ้าน','ถัง','แพ็ค','เงินถัง','เงินแพ็ค','ยอดรวม','สถานะ','วันที่รับชำระ'];rows=data.map(x=>[customers.get(x.customerId)?.code||'',x.customerName,x.debtDate,x.moo,x.village,x.villageCode,x.jugs,x.packs,x.jugAmount,x.packAmount,x.total,paid?FreshyPayments.label(x):'ค้างชำระ',x.paidAt||'']);}
+ else{const paid=currentPage.startsWith('payments');let data=scopeRows(DB.debtors).filter(x=>(region?inDebtRegion(x,region):x.area===area)&&x.status===(paid?'paid':'unpaid'));const query=paid?paySearch:debtorSearch;if(query)data=data.filter(x=>matchesDebtSearch(x,query));if(region&&debtorFilter[region]!=='all')data=data.filter(x=>villageFilterMatches(x,region,debtorFilter[region]));const customers=new Map(DB.customers.map(x=>[x.id,x]));headers=['รหัสลูกค้า','ชื่อลูกหนี้','วันที่ค้าง','หมู่ที่','หมู่บ้าน','รหัสหมู่บ้าน','ถัง','แพ็ค','เงินถัง','เงินแพ็ค','ยอดรวม','สถานะ','วันที่รับชำระ'];rows=data.map(x=>[customers.get(x.customerId)?.code||'',x.customerName,x.debtDate,x.moo,x.village,x.villageCode,x.jugs,x.packs,x.jugAmount,x.packAmount,x.total,paid?FreshyPayments.label(x):'ค้างชำระ',x.paidAt||'']);}
  const blob=new Blob([FreshyFeatures.csv(headers,rows)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='freshy-'+currentPage+'-'+todayStr()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('เริ่มดาวน์โหลด CSV '+rows.length+' รายการ','info');};
 }
-async function loginByCode(){
- const code=$('#loginEmployeeCode').value.trim(),password=$('#loginPassword').value,email=$('#loginEmail').value.trim();if(!password)throw Error('กรุณากรอกรหัสผ่าน');
- if(email){await startOnline(email,password);return;}if(!code)throw Error('กรุณากรอกรหัสพนักงาน');
- if(code.includes('@')){await startOnline(code,password);return;}const known=code==='7716'?DB.settings.db.adminEmail:verifiedLoginDirectory()[code];if(known){try{await startOnline(known,password);$('#loginEmail').value=known;return;}catch(e){if(!/Invalid login credentials/i.test(e.message))throw e;}}
- const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,password}),signal:AbortSignal.timeout(25000)}),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'เข้าสู่ระบบไม่สำเร็จ');
- const {error}=await authFor(supaCfg()).auth.setSession({access_token:j.access_token,refresh_token:j.refresh_token});if(error)throw error;$('#loginEmail').value=j.email||'';await resumeOnline();
+function useDeviceLogin() {
+  return Boolean(window.FRESHY_CONFIG?.employeeDeviceBinding || window.FRESHY_PREVIEW);
 }
-function verifiedLoginDirectory(){try{return JSON.parse(localStorage.getItem('freshy_login_codes_v1')||'{}');}catch{return {};}}
-function bindCodeLogin(){const input=$('#loginEmployeeCode');if(!input)return;input.addEventListener('input',()=>{const code=input.value.trim(),known=code==='7716'?DB.settings.db.adminEmail:verifiedLoginDirectory()[code];$('#loginEmail').value=known||'';$('#loginEmailHint').textContent=known?'บัญชี '+known:'ระบบจะเลือกบัญชีหลังยืนยันรหัสผ่าน';});input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#loginPassword').focus();}});}
-function rememberVerifiedLogin(){const u=me();if(!authIdentity||!u)return;const directory=verifiedLoginDirectory();directory[u.code]=u.email;localStorage.setItem('freshy_login_codes_v1',JSON.stringify(directory));}
+async function loginByCode(){
+ const code=$('#legacyEmployeeCode').value.trim(),password=$('#legacyPassword').value,email=$('#legacyEmail').value.trim();if(!password)throw Error('กรุณากรอกรหัสผ่าน');
+ if(email){await startOnline(email,password);return;}if(!code)throw Error('กรุณากรอกรหัสพนักงาน');
+ if(code.includes('@')){await startOnline(code,password);return;}
+ const managedAdmin=code==='7716'&&DB.settings.db.adminEmail;if(managedAdmin){try{await startOnline(managedAdmin,password);return;}catch(e){if(!/Invalid login credentials/i.test(e.message))throw e;}}
+ const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,password}),signal:AbortSignal.timeout(25000)}),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'เข้าสู่ระบบไม่สำเร็จ');
+ const {error}=await authFor(supaCfg()).auth.setSession({access_token:j.access_token,refresh_token:j.refresh_token});if(error)throw error;$('#legacyEmail').value=j.email||'';await resumeOnline();
+}
+async function startOnline(email,password){
+ const cfg=supaCfg();if(!cfg)throw Error('ตั้งค่า URL และ Publishable/Anon Key ก่อน');
+ const client=authFor(cfg);
+ const {data,error}=await client.auth.signInWithPassword({email,password});
+ if(error)throw error;
+ authIdentity=data.user;
+ // Staff verify the current hours with a small server response before cached UI opens.
+ if(resumeCachedOnline(data.user)){
+  if(!(await authorizeCachedOperatingSession()))return;
+  enterApp();setStatus('เข้าสู่ระบบแล้ว · กำลังซิงก์ฐานข้อมูลเบื้องหลัง','warn');
+  hydrateOnline().catch(()=>{setStatus('ใช้งานข้อมูลล่าสุด · รายการใหม่จะรอส่งอัตโนมัติ','warn');});
+  return;
+ }
+ try{await hydrateOnline();}catch(e){
+  // Authentication succeeded. Never destroy a valid session merely because the
+  // database connection pool is temporarily busy; restore the last real snapshot.
+  if(e.code==='ACCESS_HOURS_CLOSED')throw e;
+  if(resumeCachedOnline(data.user)&&isAdmin()){enterApp();setStatus('เข้าสู่ระบบแล้ว · ฐานข้อมูลกำลังเชื่อมต่อใหม่','warn');toast('ยืนยันบัญชีสำเร็จ ใช้ข้อมูลล่าสุดในเครื่องชั่วคราว','info');setTimeout(()=>supabaseFetch(),2500);return;}
+  throw Error('ยืนยันบัญชีสำเร็จ แต่ฐานข้อมูลยังไม่ตอบสนอง กรุณากดเข้าสู่ระบบอีกครั้งในอีกสักครู่ ('+(e.message||'connection timeout')+')');
+ }
+}
+
+const PREVIEW_AUTH_RETENTION = 30 * 24 * 60 * 60 * 1000;
+const PREVIEW_PASSWORD_VERIFIER = 'b8a825b7071fa22af3d86a8e4f4df0d6375303e02f0dbf2d0e16dcf34fce0915';
+let boundLoginReady = false;
+let loginAccountRequest = 0;
+
+function previewLoginAccount() {
+  const role = new URLSearchParams(location.search).get('preview');
+  const id = role === 'staff' ? 'emp_s1' : 'emp_admin';
+  return DB.employees.find(employee => employee.id === id && !['disabled','suspended','pending'].includes(employee.status));
+}
+
+async function checkPreviewPassword(password) {
+  const bytes = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', bytes.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const hash = await crypto.subtle.deriveBits({
+    name:'PBKDF2', hash:'SHA-256', salt:bytes.encode('freshy-acc-preview-v2'), iterations:600000
+  }, base, 256);
+  return [...new Uint8Array(hash)].map(byte => byte.toString(16).padStart(2,'0')).join('') === PREVIEW_PASSWORD_VERIFIER;
+}
+
+function prunePreviewAuthAudit() {
+  if (!window.FRESHY_PREVIEW) return;
+  const cutoff = Date.now() - PREVIEW_AUTH_RETENTION;
+  DB.audit = DB.audit.filter(event => event.kind !== 'preview-sign-in' || Date.parse(event.ts) >= cutoff);
+}
+
+function previewAuthAudit(action, account) {
+  if (!window.FRESHY_PREVIEW) return;
+  prunePreviewAuthAudit();
+  dbAdd('audit', { kind:'preview-sign-in', ts:new Date().toISOString(), userId:account?.id || '', action });
+}
+
+function showBoundLoginAccount(name, message = '') {
+  boundLoginReady = Boolean(name);
+  $('#loginAccountName').value = name || '';
+  $('#loginAccountName').placeholder = name ? '' : 'ยังไม่พบบัญชีบนอุปกรณ์นี้';
+  $('#loginAccountStatus').textContent = message;
+  $('#loginPassword').disabled = !boundLoginReady;
+  $('#revealDemoCode').disabled = !boundLoginReady;
+  $('#loginBtn').disabled = !boundLoginReady;
+}
+
+async function loadBoundLoginAccount() {
+  const request = ++loginAccountRequest;
+  showBoundLoginAccount('', 'กำลังตรวจสอบบัญชีบนอุปกรณ์นี้…');
+  try {
+    const response = await fetch('/api/auth/device', {
+      credentials:'same-origin', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(8000)
+    });
+    if (request !== loginAccountRequest) return;
+    if (response.status === 401 || response.status === 404) {
+      showBoundLoginAccount('', 'ติดต่อผู้ดูแลเพื่อผูกบัญชีกับอุปกรณ์นี้');
+      return;
+    }
+    if (!response.ok) throw Error('ตรวจสอบบัญชีไม่สำเร็จ');
+    const { displayName } = await response.json();
+    if (request !== loginAccountRequest) return;
+    if (typeof displayName !== 'string' || !displayName.trim()) throw Error('ไม่พบชื่อบัญชี');
+    showBoundLoginAccount(displayName.trim().slice(0,120));
+  } catch {
+    if (request === loginAccountRequest) showBoundLoginAccount('', 'ตรวจสอบบัญชีไม่สำเร็จ กรุณาโหลดหน้าใหม่');
+  }
+}
+
+async function loginWithBoundAccount(password) {
+  const response = await fetch('/api/auth/device/login', {
+    method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', cache:'no-store',
+    redirect:'error', body:JSON.stringify({ password }), signal:AbortSignal.timeout(25000)
+  });
+  if (response.status === 429) throw Error('ลองเข้าสู่ระบบหลายครั้ง กรุณารอสักครู่แล้วลองใหม่');
+  if (response.status === 401 || response.status === 403) throw Error('เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบรหัสผ่าน');
+  if (!response.ok) throw Error('ระบบเข้าสู่ระบบยังไม่พร้อม กรุณาลองอีกครั้ง');
+  const { access_token, refresh_token } = await response.json();
+  const { error } = await authFor(supaCfg()).auth.setSession({ access_token, refresh_token });
+  if (error) throw Error('ยืนยันบัญชีไม่สำเร็จ กรุณาลองอีกครั้ง');
+  await resumeOnline();
+}
 function attachSettingsFeatures(){
  if(isAdmin()&&authIdentity&&['email','system'].includes(settingTab)){const note=document.createElement('p');note.className='help-text';note.id='serverFeaturesStatus';$('#pageContent .panel-body')?.append(note);note.textContent='กำลังตรวจความพร้อมของเซิร์ฟเวอร์…';apiRequest('/api/config-status').then(s=>{if(!note.isConnected)return;note.textContent=(s.documentStorage?'QR เอกสารพร้อมใช้งานผ่านฐานข้อมูลเดิม':'กำลังรออัปเดตส่วนเก็บเอกสาร QR')+' · '+(s.backgroundSchedule?'รายงานเบื้องหลังพร้อมใช้งาน':'รายงานขณะปิดเว็บยังรอการเชื่อมต่อฝั่งเซิร์ฟเวอร์');}).catch(e=>{if(note.isConnected)note.textContent=e.message;});}
  const file=$('#profileFile');if(file)file.onchange=async()=>{const selected=file.files[0];if(!selected)return;if(!['image/jpeg','image/png','image/webp'].includes(selected.type)||selected.size>5*1024*1024){toast('เลือกรูป JPG / PNG / WebP ไม่เกิน 5 MB','error');file.value='';return;}const save=$('#saveProfile');save.disabled=true;try{const image=await createImageBitmap(selected);const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,256,256);const size=Math.min(image.width,image.height);ctx.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,256,256);image.close();$('#s_avatar').value=canvas.toDataURL('image/jpeg',.85);$('#profilePreview').src=$('#s_avatar').value;$('#profilePreview').hidden=false;}catch{toast('อ่านรูปไม่ได้ กรุณาเลือกรูปใหม่','error');}finally{save.disabled=false;}};
@@ -98,7 +230,7 @@ async function performBackup(manual=false){
  }catch(e){if(manual)toast(e.message,'error');}finally{backupBusy=false;}
 }
 function startAdminSchedule(){
- rememberVerifiedLogin();if(adminScheduleTimer)clearInterval(adminScheduleTimer);if(!isAdmin()||!authIdentity)return;
+ if(adminScheduleTimer)clearInterval(adminScheduleTimer);if(!isAdmin()||!authIdentity)return;
  const tick=async()=>{if(!session||!authIdentity||!isAdmin()||document.hidden||modalIsOpen())return;if(DB.settings.backup?.enabled!==false)await performBackup();if(DB.settings.email.enabled&&DB.settings.email.reportsEnabled&&Date.now()-lastScheduledAttempt>60000){lastScheduledAttempt=Date.now();try{await apiRequest('/api/daily-report',{method:'POST',body:'{}'});}catch(e){console.warn('งานรายงานยังไม่พร้อม:',e.message);}}};adminScheduleTimer=setInterval(tick,60000);setTimeout(tick,1500);
 }
 
@@ -172,8 +304,8 @@ $('#modalBackdrop').addEventListener('click',e=>{if(e.target.id==='modalBackdrop
 /* ============================================================
    ฐานข้อมูล (DB) — สาธิตในเครื่อง; ออนไลน์ใช้ Supabase Auth และ RPC
    ============================================================ */
-const DBKEY=window.FRESHY_PREVIEW?'freshywater_demo_v8':'freshywater_db_v1';
-const SESSKEY=window.FRESHY_PREVIEW?'freshywater_demo_session_v8':'freshywater_session_v1';
+const DBKEY=window.FRESHY_PREVIEW?'freshy_acc_original_preview_v1':'freshywater_db_v1';
+const SESSKEY=window.FRESHY_PREVIEW?'freshy_acc_original_preview_session_v1':'freshywater_session_v1';
 let DB=null; let session=null;
 
 function defaultSettings(){
@@ -189,9 +321,9 @@ function defaultSettings(){
 function seed(){
   const s={settings:defaultSettings(),employees:[],products:[],villages:[],customers:[],debtors:[],cashsales:[],audit:[],approvals:[],sentEmails:[]};
   s.employees=[
-    {id:'emp_admin',code:'7716',name:'วิเชียร แก้วน้ำ',role:'admin',email:'admin@freshywater.com',permissions:{pages:{},canPrint:true,canEmail:true}},
-    {id:'emp_s1',code:'1001',name:'สมชาย ใจดี',role:'staff',email:'somchai@freshywater.com',permissions:{pages:{dashboard:true,debtorsNai:true,debtorsOther:true,paymentsNai:true,paymentsOther:true,customersNai:true,customersOther:true,cashsales:true},canPrint:false,canEmail:false}},
-    {id:'emp_s2',code:'1002',name:'สมศรี มีแสน',role:'staff',email:'somsri@freshywater.com',permissions:{pages:{dashboard:true,debtorsNai:true,debtorsOther:true,paymentsNai:true,paymentsOther:true,customersNai:true,customersOther:true,cashsales:true},canPrint:false,canEmail:false}}
+    {id:'emp_admin',code:'admin-demo',name:'ผู้ดูแลตัวอย่าง',role:'admin',email:'admin@example.invalid',permissions:{pages:{},canPrint:true,canEmail:true}},
+    {id:'emp_s1',code:'staff-demo',name:'พนักงานตัวอย่าง 1',role:'staff',email:'staff1@example.invalid',permissions:{pages:{dashboard:true,debtorsNai:true,debtorsOther:true,paymentsNai:true,paymentsOther:true,customersNai:true,customersOther:true,cashsales:true},canPrint:false,canEmail:false}},
+    {id:'emp_s2',code:'staff2-demo',name:'พนักงานตัวอย่าง 2',role:'staff',email:'staff2@example.invalid',permissions:{pages:{dashboard:true,debtorsNai:true,debtorsOther:true,paymentsNai:true,paymentsOther:true,customersNai:true,customersOther:true,cashsales:true},canPrint:false,canEmail:false}}
   ];
   s.products=[
     {id:'p_jug',code:'JUG01',name:'น้ำดื่มถัง 18.9 ลิตร',price:20,returnable:true},
@@ -212,7 +344,7 @@ function seed(){
     const c=s.customers.find(x=>x.id===cid); const jp=20,pp=30;
     const ja=jugs*jp, pa=packs*pp;
     const d={id:uid(),customerId:cid,customerName:c.name,area,moo,village:vill,debtDate:daysAgo(ago),jugs,packs,jugAmount:ja,packAmount:pa,total:ja+pa,status:status||'unpaid',createdAt:daysAgo(ago)+'T08:00:00',createdBy:by};
-    if(status==='paid'){d.paidAt=daysAgo(Math.max(0,ago-2))+'T15:30:00';d.paidBy='emp_s1';d.paidByName='สมชาย ใจดี';}
+    if(status==='paid'){d.paidAt=daysAgo(Math.max(0,ago-2))+'T15:30:00';d.paidBy='emp_s1';d.paidByName=s.employees[1].name;}
     s.debtors.push(d);
   }
   debt('c001','nai','7','',2,2,1,'emp_s1'); debt('c001','nai','7','',9,3,0,'emp_s1'); debt('c001','nai','7','',45,1,2,'emp_s2');
@@ -220,8 +352,10 @@ function seed(){
   debt('c003','nai','16','',120,2,2,'emp_s1'); debt('c003','nai','16','',90,3,1,'emp_s1');
   debt('c005','other','','บ้านดอนนกเอี้ยงเก่า',7,2,3,'emp_s1'); debt('c005','other','','บ้านดอนนกเอี้ยงเก่า',3,1,1,'emp_s2');
   debt('c006','other','','บ้านตลาด',15,5,0,'emp_s2');
+  debt('c002','nai','7','',0,3,1,'emp_s1');
   debt('c004','nai','16','',10,2,1,'emp_s1','paid');
   debt('c007','other','','บ้านโนนเสลา',6,3,2,'emp_s2','paid');
+  debt('c007','other','','บ้านโนนเสลา',2,2,1,'emp_s2');
   function cash(ccode,name,vill,moo,ago,jugs,packs,by){
     const ja=jugs*20,pa=packs*30;
     s.cashsales.push({id:uid(),customerCode:ccode,customerName:name,village:vill,moo:moo,deliveryDate:daysAgo(ago),createdBy:by,createdByName:(s.employees.find(e=>e.id===by)||{}).name||'ระบบ',dbSource:'สาธิต',isDemo:true,responsibleBy:by,jugs,packs,jugAmount:ja,packAmount:pa,createdAt:new Date(Date.now()-ago*86400000).toISOString(),editHistory:[]});
@@ -231,17 +365,23 @@ function seed(){
   cash('C003','นายวิชาญ แก้วกุหลาบ','บ้านนาไฮ','16',0,4,0,'emp_admin');
   cash('C002','นางสาวพิมพ์ใจ รักน้ำ','บ้านนาไฮ','7',1,2,3,'emp_s1');
   cash('C006','นางมะลิ ไพลิน','บ้านตลาด','',1,6,1,'emp_s2');
+  if(window.FRESHY_PREVIEW){
+    const ts=new Date().toISOString();
+    const record={...s.debtors[0],id:'demo-deleted-debt',debtDate:daysAgo(3),isDemo:true};
+    s.sentEmails.push({id:'demo-deleted-archive',type:'deleted-debt',status:'deleted',record,ts,reason:'รายการตัวอย่างสำหรับลองกู้คืน',deletedBy:s.employees[0].name});
+  }
   for(const key of ['customers','debtors','cashsales','approvals'])for(const row of s[key])row.isDemo=true;
   return s;
 }
 function dbLoad(){
   let backup=null;
-  try{backup=JSON.parse(localStorage.getItem('freshywater_dbconfig_v1'));}catch(e){}
+  if(!window.FRESHY_PREVIEW){try{backup=JSON.parse(localStorage.getItem('freshywater_dbconfig_v1'));}catch(e){}}
   try{DB=JSON.parse(localStorage.getItem(DBKEY));}catch(e){DB=null;}
   if(!DB||!DB.settings)DB=seed();if(window.FRESHY_PREVIEW)backup=null;
   // Deployment config is applied last so stale browser data cannot switch production back to demo.
   DB.settings.db=Object.assign({},seed().settings.db,DB.settings.db||{},backup||{},window.FRESHY_CONFIG||{});
   if(!DB.audit)DB.audit=[]; if(!DB.approvals)DB.approvals=[]; if(!DB.sentEmails)DB.sentEmails=[];
+  prunePreviewAuthAudit();
   if(!DB.settings.doccounters)DB.settings.doccounters={};for(const key of ['business','header','email','docPrefix','backup'])DB.settings[key]=Object.assign({},defaultSettings()[key],DB.settings[key]||{});DB.settings.email.alerts=Object.assign({},defaultSettings().email.alerts,DB.settings.email.alerts||{});
   if(DB.settings.db.mode!=='supabase')localStorage.setItem(DBKEY,JSON.stringify(DB));
 }
@@ -284,7 +424,7 @@ async function switchOperatingAccount(){
  closeModal();$('#accessHoursLock')?.classList.add('hidden');$('#appShell').classList.add('hidden');$('#loginScreen').classList.remove('hidden');configureLogin();
 }
 const syncTabId=uid();
-function supaCfg(){const d=DB.settings.db;return d.mode==='supabase'&&d.supabaseUrl&&d.supabaseKey?{url:String(d.supabaseUrl).trim().replace(/\/$/,''),key:d.supabaseKey.trim()}:null;}
+function supaCfg(){const d=DB.settings.db;return !window.FRESHY_PREVIEW&&d.mode==='supabase'&&d.supabaseUrl&&d.supabaseKey?{url:String(d.supabaseUrl).trim().replace(/\/$/,''),key:d.supabaseKey.trim()}:null;}
 function authFor(cfg){
  if(!window.supabase)throw Error('โหลดระบบล็อกอินไม่สำเร็จ');
  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(cfg.url))throw Error('กรอก URL โครงการ Supabase แบบ https://ชื่อโครงการ.supabase.co');
@@ -533,34 +673,37 @@ function configureLogin(){
  const online=DB.settings.db.mode==='supabase';
  const deploymentLocked=!!(window.FRESHY_CONFIG&&window.FRESHY_CONFIG.mode==='supabase');
  const configured=!!supaCfg();
- $('#onlineLogin').classList.toggle('hidden',!online);
- $('#demoLoginField').classList.toggle('hidden',online);
- $('#useDemo').classList.toggle('hidden',deploymentLocked);
- $('#connectionSetup').classList.toggle('hidden',configured||deploymentLocked);
+ const isPreview = !!window.FRESHY_PREVIEW;
+ const bound = useDeviceLogin();
+ $('#deviceLoginFields').hidden = !bound;
+ $('#loginPassword').required = bound;
+ $('#onlineLogin').hidden = bound || !configured;
+ $('#legacyPassword').required = !bound && configured;
+ if (!bound) {
+   // Keep the current dated rollout and verified Supabase entry point usable.
+   localStorage.removeItem('freshy_login_codes_v1');
+   boundLoginReady = configured;
+   $('#loginBtn').disabled = !configured;
+ }
+ $('#loginPrivacyPreview').hidden = !isPreview;
+ const privacy = $('#loginPrivacyPolicy');
+ const policyPath = window.FRESHY_CONFIG?.employeePrivacyPath;
+ privacy.hidden = isPreview || typeof policyPath !== 'string' || !/^\/(?![\/\\])[^\\]*$/.test(policyPath);
+ if (!privacy.hidden) privacy.href = policyPath;
+ $('#loginPrivacy').hidden = !isPreview && privacy.hidden;
+ if (isPreview) {
+   const account = previewLoginAccount();
+   showBoundLoginAccount(account?.name, account ? '' : 'บัญชีทดลองนี้ไม่พร้อมใช้งาน');
+ } else if (bound && online && configured) {
+   void loadBoundLoginAccount();
+ } else if (bound) {
+   showBoundLoginAccount('', 'ติดต่อผู้ดูแลเพื่อเปิดใช้งานระบบ');
+ }
+ $('#useDemo').classList.toggle('hidden',deploymentLocked||window.FRESHY_PREVIEW);
+ $('#connectionSetup').classList.toggle('hidden',configured||deploymentLocked||window.FRESHY_PREVIEW);
  $('#loginPreviewNote').textContent=online?'สำหรับผู้ดูแลและพนักงานที่ได้รับสิทธิ์':'โหมดสาธิต · ข้อมูลตัวอย่างในเครื่องนี้';
  $('#connectUrl').value=DB.settings.db.supabaseUrl||'';$('#connectKey').value=DB.settings.db.supabaseKey||'';
  $('#connectAdmin').value=DB.settings.db.adminEmail||'';
-}
-async function startOnline(email,password){
- const cfg=supaCfg();if(!cfg)throw Error('ตั้งค่า URL และ Publishable/Anon Key ก่อน');
- const client=authFor(cfg);
- const {data,error}=await client.auth.signInWithPassword({email,password});
- if(error)throw error;
- authIdentity=data.user;
- // Staff verify the current hours with a small server response before cached UI opens.
- if(resumeCachedOnline(data.user)){
-  if(!(await authorizeCachedOperatingSession()))return;
-  enterApp();setStatus('เข้าสู่ระบบแล้ว · กำลังซิงก์ฐานข้อมูลเบื้องหลัง','warn');
-  hydrateOnline().catch(()=>{setStatus('ใช้งานข้อมูลล่าสุด · รายการใหม่จะรอส่งอัตโนมัติ','warn');});
-  return;
- }
- try{await hydrateOnline();}catch(e){
-  // Authentication succeeded. Never destroy a valid session merely because the
-  // database connection pool is temporarily busy; restore the last real snapshot.
-  if(e.code==='ACCESS_HOURS_CLOSED')throw e;
-  if(resumeCachedOnline(data.user)&&isAdmin()){enterApp();setStatus('เข้าสู่ระบบแล้ว · ฐานข้อมูลกำลังเชื่อมต่อใหม่','warn');toast('ยืนยันบัญชีสำเร็จ ใช้ข้อมูลล่าสุดในเครื่องชั่วคราว','info');setTimeout(()=>supabaseFetch(),2500);return;}
-  throw Error('ยืนยันบัญชีสำเร็จ แต่ฐานข้อมูลยังไม่ตอบสนอง กรุณากดเข้าสู่ระบบอีกครั้งในอีกสักครู่ ('+(e.message||'connection timeout')+')');
- }
 }
 function resumeCachedOnline(user){
  let cached=loadDraft();
@@ -603,7 +746,7 @@ function audit(action,detail){dbAdd('audit',{ts:new Date().toISOString(),userId:
 /* ---------- session / auth ---------- */
 function me(){if(!session)return null;return DB.employees.find(e=>e.id===session.empId)||null;}
 function isAdmin(){const u=me();return !!(u&&u.role==='admin');}
-function canSee(page){const u=me();if(!u)return false;if(u.role==='admin'||['dailyDebts','dashboard','debtorsNai','debtorsOther','paymentsNai','paymentsOther','customersNai','customersOther','cashsales','approvals'].includes(page))return true;return !!(u.permissions&&u.permissions.pages&&u.permissions.pages[page]);}
+function canSee(page){const u=me();if(!u)return false;if(u.role==='admin'||['dailyDebts','dashboard','debtorsNai','debtorsOther','debtorsPhu','debtorsDistricts','paymentsNai','paymentsOther','customersNai','customersOther','cashsales','approvals'].includes(page))return true;return !!(u.permissions&&u.permissions.pages&&u.permissions.pages[page]);}
 function canPrint(){const u=me();return !!(u&&(u.role==='admin'||u.permissions.canPrint));}
 function canEmail(){const u=me();return !!(u&&(u.role==='admin'||u.permissions.canEmail));}
 function canManageRecord(row){const id=me()?.id;return !!row&&(isAdmin()||row.createdBy===id||row.responsibleBy===id||row.paidBy===id);}
@@ -633,7 +776,9 @@ async function sendAlert(type,subject,bodyHtml,toOverride,reportOptions={}){
 const PAGES=[
   {id:'dashboard',label:'ภาพรวมระบบ',icon:'layout-dashboard',group:'หลัก'},
   {id:'debtorsNai',label:'ลูกหนี้ค้างชำระ · บ้านนาไฮ',icon:'home',group:'ลูกหนี้ค้างชำระ'},
-  {id:'debtorsOther',label:'ลูกหนี้ค้างชำระ · บ้านอื่น ๆ',icon:'map-pinned',group:'ลูกหนี้ค้างชำระ'},
+  {id:'debtorsOther',label:'ลูกหนี้เขตเกษตรสมบูรณ์',icon:'map-pinned',group:'ลูกหนี้ค้างชำระ'},
+  {id:'debtorsPhu',label:'ลูกหนี้เขตภูเขียว',icon:'map-pin',group:'ลูกหนี้ค้างชำระ'},
+  {id:'debtorsDistricts',label:'อำเภออื่น / รอระบุอำเภอ',icon:'map',group:'ลูกหนี้ค้างชำระ'},
   {id:'paymentsNai',label:'ประวัติรับชำระ · บ้านนาไฮ',icon:'circle-check-big',group:'ประวัติรับชำระ'},
   {id:'paymentsOther',label:'ประวัติรับชำระ · บ้านอื่น ๆ',icon:'circle-check-big',group:'ประวัติรับชำระ'},
   {id:'dailyDebts',label:'ข้อมูลลูกหนี้รายวัน',icon:'calendar-days',group:'ประวัติรับชำระ'},
@@ -654,10 +799,11 @@ function renderNav(){
   const nav=$('#navMenu'); let html=''; let lastGroup='';
   PAGES.forEach(p=>{
     if(p.admin&&!isAdmin())return;
+    if(p.id==='debtorsDistricts'&&!districtsOutsideMain().length&&currentPage!==p.id)return;
     if(!canSee(p.id)&&!p.admin)return;
     if(p.group!==lastGroup){html+='<div class="nav-group-label">'+esc(p.group)+'</div>';lastGroup=p.group;}
     const badge=(p.id==='approvals')?('<span class="badge">'+DB.approvals.filter(a=>a.status==='pending'&&DB.debtors.some(d=>d.id===a.debtorId)).length+'</span>'):'';
-    html+='<button class="nav-item'+(currentPage===p.id?' active':'')+'" data-page="'+p.id+'"><i data-lucide="'+p.icon+'"></i><span>'+esc(p.label)+'</span>'+badge+'</button>';
+    html+='<button class="nav-item'+(currentPage===p.id?' active':'')+'" data-page="'+p.id+'"'+(currentPage===p.id?' aria-current="page"':'')+'><i data-lucide="'+p.icon+'"></i><span>'+esc(p.label)+'</span>'+badge+'</button>';
   });
   nav.innerHTML=html;
   nav.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
@@ -668,10 +814,11 @@ function navigate(page){
   if(p.admin&&!isAdmin()){toast('คุณไม่มีสิทธิ์เข้าถึงหน้านี้','error');return;}
   if(!canSee(page)&&!p.admin){toast('แอดมินยังไม่เปิดสิทธิ์หน้านี้ให้คุณ','error');return;}
   if(currentPage==='deletedRecovery'&&page!==currentPage)lockRecovery();
+  if (currentPage !== page && DEBT_REGIONS[page]) debtorSearch = '';
   currentPage=page;
   $('#pageTitle').innerHTML='<i data-lucide="'+p.icon+'"></i> '+esc(p.label);
   renderNav(); renderPage();
-  $('#sidebar').classList.remove('open');
+  setSidebarOpen(false, mobileNavigation.matches && sidebar.classList.contains('open'));
   renderIcons();
   window.scrollTo(0,0);
 }
@@ -683,7 +830,8 @@ function renderPage(){
   if(currentPage==='invoiceDocuments'&&invoiceEditing&&document.querySelector('#invoiceDraftPaper'))return;
   if(currentPage==='invoiceTemplates'&&invoiceTemplateDirty&&document.querySelector('#invoiceTemplateCanvas'))return;
   const c=$('#pageContent');
-  const fn={dailyDebts:renderDailyDebts,dashboard:renderDashboard,debtorsNai:()=>renderDebtors('nai'),debtorsOther:()=>renderDebtors('other'),
+  c.dataset.page = currentPage;
+  const fn={dailyDebts:renderDailyDebts,dashboard:renderDashboard,debtorsNai:()=>renderDebtors('nai'),debtorsOther:()=>renderDebtors('kaset'),debtorsPhu:()=>renderDebtors('phu'),debtorsDistricts:()=>renderDebtors('extra'),
     paymentsNai:()=>renderPayments('nai'),paymentsOther:()=>renderPayments('other'),
     customersNai:()=>renderCustomers('nai'),customersOther:()=>renderCustomers('other'),
     invoiceDocuments:renderInvoiceDocuments,invoiceTemplates:renderInvoiceTemplates,deletedRecovery:renderDeletedRecovery,documentHistory:renderDocumentHistory,cashsales:renderCashsales,approvals:renderApprovals,employees:renderEmployees,audit:renderAudit,settings:renderSettings};
@@ -729,34 +877,171 @@ function renderDocumentHistory(){
 
 /* ---------- DASHBOARD ---------- */
 function quickMenuEnabled(){if(typeof DB.settings.header?.showQuickMenu==='boolean')return DB.settings.header.showQuickMenu;try{return localStorage.getItem('freshy_quick_menu')!=='off';}catch{return true;}}
-function renderDashboard(){
- const today=todayStr(),cashRows=scopeRows(DB.cashsales),debtRows=scopeRows(DB.debtors),cash=cashRows.filter(r=>r.deliveryDate===today),unpaid=debtRows.filter(d=>d.status==='unpaid');
- const sum=(rows,key)=>rows.reduce((total,row)=>total+Number(row[key]||0),0),cashSum=rows=>sum(rows,'jugAmount')+sum(rows,'packAmount');
- const cashTotal=cashSum(cash),debtToday=sum(unpaid.filter(d=>d.debtDate===today),'total'),jugsToday=sum(cash,'jugs')+sum(debtRows.filter(d=>d.debtDate===today),'jugs'),unpaidTotal=sum(unpaid,'total'),paidTotal=sum(debtRows.filter(FreshyPayments.confirmed),'total')+cashSum(cashRows),unpaidCust=new Set(unpaid.map(d=>d.customerId)).size,unpaidJugs=sum(unpaid,'jugs');
- const days=FreshyDashboard.series(cashRows,debtRows,today,dashboardDays),paidPercent=paidTotal+unpaidTotal?Math.round(paidTotal/(paidTotal+unpaidTotal)*100):0;
- const employees=(isAdmin()?DB.employees:DB.employees.filter(e=>e.id===me().id)).map(e=>{const employeeCash=cash.filter(r=>r.createdBy===e.id),employeeDebts=debtRows.filter(r=>r.createdBy===e.id&&r.debtDate===today);return {code:e.code==='7716'?'ADMIN':e.code,name:e.name,cash:cashSum(employeeCash),debt:sum(employeeDebts,'total')};});
- const empHtml='<div class="tbl-wrap"><table class="tbl"><thead><tr><th>รหัสพนักงาน</th><th>ชื่อพนักงาน</th><th class="num">ยอดขายเงินสด</th><th class="num">ยอดลงลูกหนี้</th><th class="num">รวม</th></tr></thead><tbody>'+employees.map(r=>'<tr><td>'+esc(r.code)+'</td><td><b>'+esc(r.name)+'</b></td><td class="num" style="color:var(--green)">'+fmtN(r.cash)+'</td><td class="num" style="color:var(--red)">'+fmtN(r.debt)+'</td><td class="num"><b>'+fmtN(r.cash+r.debt)+'</b></td></tr>').join('')+'</tbody></table></div>';
- const card=(tone,icon,label,value,unit,sub='')=>'<div class="stat-card '+tone+'"><div class="label"><i data-lucide="'+icon+'"></i>'+label+'</div><div class="value">'+fmtN(value)+' <span style="font-size:13px;font-weight:500">'+unit+'</span></div><div class="sub">'+sub+'</div></div>';
- $('#pageContent').innerHTML='<div class="dashboard-hero"><div class="page-head"><p class="hero-eyebrow">FRESHY WATER · ภาพรวมการทำงาน</p><h2>ภาพรวมประจำวัน '+thDate(today)+'</h2><span class="desc">สวัสดี '+esc(me()?.name||'')+' · ติดตามยอดและผลงานของวันนี้</span></div><div class="hero-status"><i></i><div><b>'+(authIdentity?'เชื่อมต่อฐานข้อมูลกลาง':'ตัวอย่างข้อมูลสาธิต')+'</b><span id="syncLastUpdated"></span></div></div></div>'+
- '<div class="command-bar" id="dashboardQuickMenu"><div><b><i data-lucide="zap"></i> เมนูทำงานด่วน</b><span>เลือกงานที่ใช้ประจำโดยไม่ต้องค้นหาเมนู</span></div><div class="command-actions"><button class="btn btn-ghost btn-sm" id="quickDailyDebts"><i data-lucide="calendar-days"></i> ลูกหนี้รายวัน</button><button class="btn btn-primary btn-sm" id="quickDebt"><i data-lucide="plus-circle"></i> เพิ่มลูกหนี้</button><button class="btn btn-success btn-sm" id="quickCash"><i data-lucide="banknote"></i> ลงยอดเงินสด</button>'+(isAdmin()?'<button class="btn btn-ghost btn-sm" id="quickDocumentHistory"><i data-lucide="files"></i> เลขที่เอกสาร / ประวัติพิมพ์</button>':'')+'<button class="btn btn-ghost btn-sm" id="quickCustomer"><i data-lucide="user-plus"></i> เพิ่มลูกค้า</button></div></div>'+
- '<div class="stats-grid">'+card('green','banknote','ยอดขายเงินสดวันนี้',cashTotal,'บาท','จาก '+cash.length+' รายการ')+card('red','wallet','ลูกหนี้ค้างจ่ายวันนี้',debtToday,'บาท','ยอดค้างใหม่วันนี้')+card('orange','package','จำนวนถังที่ขายได้วันนี้',jugsToday,'ถัง','รวมทั้งเงินสดและลูกหนี้')+card('gold','clock-3','รับชำระรอตรวจสอบ',sum(debtRows.filter(d=>FreshyPayments.review(d)==='pending'),'total'),'บาท',debtRows.filter(d=>FreshyPayments.review(d)==='pending').length+' รายการ · ยังไม่รวมยอดอนุมัติ')+'</div>'+
- '<div class="analytics-grid"><div class="panel"><div class="panel-body"><div class="chart-toolbar"><div class="chart-title"><h3>แนวโน้มยอดบันทึกรายวัน</h3><p>เงินสดและยอดบันทึกลูกหนี้ · '+dashboardDays+' วันล่าสุด</p></div><div class="chart-ranges" aria-label="ช่วงวันที่กราฟ">'+[7,14,30].map(d=>'<button type="button" data-chart-days="'+d+'" aria-pressed="'+(d===dashboardDays)+'">'+d+' วัน</button>').join('')+'</div></div><div class="chart-legend"><span><i></i>เงินสด</span><span><i class="debt-key"></i>ยอดบันทึกลูกหนี้</span></div>'+FreshyDashboard.chart(days)+'<div class="chart-readout" id="chartReadout" aria-live="polite">เลือกจุดบนกราฟเพื่อดูยอดของแต่ละวัน</div></div></div>'+
- '<div class="panel"><div class="panel-head"><h3><i data-lucide="chart-pie"></i> เปรียบเทียบยอดรวมระบบ</h3></div><div class="panel-body"><div class="donut-wrap"><div class="debt-donut" role="img" aria-label="ชำระแล้ว '+paidPercent+' เปอร์เซ็นต์" style="background:conic-gradient(#12a878 0% '+paidPercent+'%,#e94d65 '+paidPercent+'% 100%)"><div><b>'+paidPercent+'%</b><span>สัดส่วนยอดชำระแล้ว</span></div></div></div><div class="donut-legend"><div><span>ยอดชำระแล้ว</span><b>'+fmtN(paidTotal)+' บาท</b></div><div><span class="unpaid">ยอดค้างชำระ</span><b>'+fmtN(unpaidTotal)+' บาท</b></div></div></div></div></div>'+
- '<div class="panel"><div class="panel-head"><h3><i data-lucide="users"></i> ทะเบียนรายได้และผลงานพนักงานวันนี้</h3><span class="sync-tag">ข้อมูลตามสิทธิ์ของบัญชี</span></div><div class="panel-body">'+empHtml+'</div></div>'+
- '<div class="panel" style="margin-top:20px"><div class="panel-head"><h3><i data-lucide="database"></i> ข้อมูลสะสมของระบบตั้งแต่เริ่มใช้งาน</h3></div><div class="panel-body"><div class="stats-grid" style="margin-bottom:0">'+card('gold','users','ลูกหนี้ค้างชำระ',unpaidCust,'คน')+card('red','wallet','ยอดค้างรวมทั้งหมด',unpaidTotal,'บาท')+card('green','circle-check-big','ยอดชำระแล้ว',paidTotal,'บาท')+card('orange','package','จำนวนถังคงค้าง',unpaidJugs,'ถัง')+'</div></div></div>'+
- '<div class="report-schedule"><div class="report-clock"><i data-lucide="clock-3"></i></div><div><b>รายงานอัตโนมัติสำหรับผู้บริหาร</b><p>เวลารายงาน '+(DB.settings.email.reportTimes||['08:00','18:00']).join(' / ')+' น. · '+(DB.settings.email.enabled&&DB.settings.email.reportsEnabled?'เปิดการส่งตามเวลา':'ยังไม่เปิดการส่งตามเวลา')+'</p></div></div>';
- const debtArea=canSee('debtorsNai')?'nai':canSee('debtorsOther')?'other':null,customerArea=canSee('customersNai')?'nai':canSee('customersOther')?'other':null;
- $('#quickDebt').hidden=!debtArea;$('#quickCash').hidden=!canSee('cashsales');$('#quickCustomer').hidden=!customerArea;
- $('#dashboardQuickMenu').hidden=!quickMenuEnabled();$('#quickDailyDebts').onclick=()=>navigate('dailyDebts');
- $('#quickDocumentHistory')?.addEventListener('click',()=>navigate('documentHistory'));$('#quickDebt').onclick=()=>{navigate(debtArea==='nai'?'debtorsNai':'debtorsOther');openAddDebtor(debtArea);};$('#quickCash').onclick=()=>{navigate('cashsales');openAddCash();};$('#quickCustomer').onclick=()=>{navigate(customerArea==='nai'?'customersNai':'customersOther');openAddCustomer(customerArea);};
- document.querySelectorAll('[data-chart-days]').forEach(button=>button.onclick=()=>{dashboardDays=+button.dataset.chartDays;renderDashboard();updateSyncNotice();renderIcons();});
- document.querySelectorAll('[data-day]').forEach(point=>{const show=()=>{const day=days[+point.dataset.day];$('#chartReadout').textContent=thDate(day.date)+' · เงินสด '+fmtN(day.cash)+' บาท · ลูกหนี้ '+fmtN(day.debt)+' บาท · '+fmtN(day.jugs)+' ถัง';};point.addEventListener('mouseenter',show);point.addEventListener('focus',show);point.addEventListener('click',show);});updateSyncNotice();
+let dashboardChartStyle = 'line';
+function renderDashboard() {
+  const today = todayStr();
+  const cashRows = scopeRows(DB.cashsales);
+  const debtRows = scopeRows(DB.debtors);
+  const cashToday = cashRows.filter(row => row.deliveryDate === today);
+  const newDebt = debtRows.filter(row => row.debtDate === today);
+  const unpaid = debtRows.filter(row => row.status === 'unpaid');
+  const pending = debtRows.filter(row => FreshyPayments.review(row) === 'pending');
+  const sum = (rows, key) => rows.reduce((total, row) => total + Number(row[key] || 0), 0);
+  const cashSum = rows => sum(rows, 'jugAmount') + sum(rows, 'packAmount');
+  const cashTotal = cashSum(cashToday);
+  const debtToday = sum(newDebt.filter(row => row.status === 'unpaid'), 'total');
+  const jugsToday = sum(cashToday, 'jugs') + sum(newDebt, 'jugs');
+  const unpaidTotal = sum(unpaid, 'total');
+  const paidTotal = sum(debtRows.filter(FreshyPayments.confirmed), 'total') + cashSum(cashRows);
+  const paidPercent = paidTotal + unpaidTotal ? Math.round(paidTotal / (paidTotal + unpaidTotal) * 100) : 0;
+  const unpaidCust = new Set(unpaid.map(row => row.customerId)).size;
+  const days = FreshyDashboard.series(cashRows, debtRows, today, dashboardDays);
+  const staff = isAdmin() ? DB.employees : DB.employees.filter(employee => employee.id === me().id);
+  const employeeRows = staff.map(employee => {
+    const cash = cashSum(cashToday.filter(row => row.createdBy === employee.id));
+    const debt = sum(newDebt.filter(row => row.createdBy === employee.id), 'total');
+    return `<tr><td>${esc(employee.code === '7716' ? 'ADMIN' : employee.code)}</td><td><b>${esc(employee.name)}</b></td>
+      <td class="num">${fmtN(cash)}</td><td class="num">${fmtN(debt)}</td><td class="num"><b>${fmtN(cash + debt)}</b></td></tr>`;
+  }).join('');
+
+  const card = (icon, label, value, unit, detail = '', featured = false) => `
+    <article class="stat-card${featured ? ' stat-featured' : ''}">
+      <span class="stat-icon"><i data-lucide="${icon}" aria-hidden="true"></i></span>
+      <div class="label">${label}</div>
+      <div class="value">${fmtN(value)} <span>${unit}</span></div>
+      ${detail ? `<div class="sub">${detail}</div>` : ''}
+    </article>`;
+  const debtArea = canSee('debtorsNai') ? 'nai' : canSee('debtorsOther') ? 'other' : null;
+  const customerArea = canSee('customersNai') ? 'nai' : canSee('customersOther') ? 'other' : null;
+
+  $('#pageContent').innerHTML = `
+    <div class="acc-dashboard">
+      <header class="dashboard-hero">
+        <div class="page-head"><h2>ภาพรวมระบบ</h2><p class="desc">สวัสดี ${esc(me()?.name || '')}</p></div>
+        <time class="dashboard-date" datetime="${today}"><i data-lucide="calendar-days"></i>${thDate(today)}</time>
+        ${authIdentity ? '<div class="hero-status"><i></i><div><b>เชื่อมต่อฐานข้อมูลกลาง</b><span id="syncLastUpdated"></span></div></div>' : ''}
+      </header>
+
+      <div class="command-bar" id="dashboardQuickMenu" aria-label="เมนูทำงานด่วน" ${quickMenuEnabled() ? '' : 'hidden'}>
+        <div class="command-actions">
+          <button class="btn btn-primary" id="quickDebt" ${debtArea ? '' : 'hidden'}><i data-lucide="plus"></i> เพิ่มลูกหนี้</button>
+          <button class="btn btn-ghost" id="quickCash" ${canSee('cashsales') ? '' : 'hidden'}><i data-lucide="banknote"></i> ลงยอดเงินสด</button>
+          <button class="btn btn-ghost" id="quickDailyDebts"><i data-lucide="calendar-days"></i> ลูกหนี้รายวัน</button>
+          <button class="btn btn-ghost" id="quickCustomer" ${customerArea ? '' : 'hidden'}><i data-lucide="user-plus"></i> เพิ่มลูกค้า</button>
+          ${isAdmin() ? '<button class="btn btn-ghost" id="quickDocumentHistory"><i data-lucide="files"></i> เลขที่เอกสาร / ประวัติพิมพ์</button>' : ''}
+        </div>
+      </div>
+
+      <div class="acc-overview-grid">
+        <section class="stats-grid acc-today" aria-label="ยอดวันนี้และยอดค้างรวม">
+          ${card('banknote', 'ยอดขายเงินสดวันนี้', cashTotal, 'บาท', 'จาก ' + cashToday.length + ' รายการ')}
+          ${card('wallet', 'ยอดค้างชำระทั้งหมด', unpaidTotal, 'บาท', fmtN(unpaidCust) + ' ลูกหนี้ค้างชำระ', true)}
+          ${card('receipt-text', 'ลูกหนี้ค้างจ่ายวันนี้', debtToday, 'บาท', 'ยอดค้างใหม่วันนี้')}
+          ${card('package', 'จำนวนถังที่ขายได้วันนี้', jugsToday, 'ถัง', 'รวมเงินสดและลูกหนี้')}
+        </section>
+
+        <section class="panel acc-trend">
+          <div class="panel-body">
+            <div class="chart-toolbar">
+              <div class="chart-title"><h3>แนวโน้มยอดบันทึกรายวัน</h3><p>เงินสดและลูกหนี้ · ${dashboardDays} วันล่าสุด</p></div>
+              <div class="acc-chart-controls">
+                <div class="chart-ranges" aria-label="รูปแบบกราฟ">
+                  <button type="button" data-chart-style="line" aria-label="กราฟเส้น" title="กราฟเส้น" aria-pressed="${dashboardChartStyle === 'line'}"><i data-lucide="activity"></i></button>
+                  <button type="button" data-chart-style="bar" aria-label="กราฟแท่ง" title="กราฟแท่ง" aria-pressed="${dashboardChartStyle === 'bar'}"><i data-lucide="chart-no-axes-column"></i></button>
+                </div>
+                <div class="chart-ranges" aria-label="ช่วงวันที่กราฟ">
+                  ${[7, 14, 30].map(days => `<button type="button" data-chart-days="${days}" aria-pressed="${days === dashboardDays}">${days} วัน</button>`).join('')}
+                </div>
+              </div>
+            </div>
+            <div class="chart-legend"><span><i></i>เงินสด</span><span><i class="debt-key"></i>ยอดบันทึกลูกหนี้</span><span class="acc-chart-unit">บาท</span></div>
+            ${FreshyDashboard.chart(days, dashboardChartStyle)}
+            <p class="chart-readout" id="chartReadout" aria-live="polite">เลือกวันบนกราฟเพื่อดูยอด</p>
+          </div>
+        </section>
+
+        <section class="panel acc-payment">
+          <div class="panel-head"><h3>ภาพรวมการชำระ</h3></div>
+          <div class="panel-body">
+            <div class="acc-payment-ring" role="img" aria-label="ชำระแล้ว ${paidPercent} เปอร์เซ็นต์" style="--paid:${paidPercent}%">
+              <div><b>${paidPercent}%</b><span>ชำระแล้ว</span></div>
+            </div>
+            <div class="donut-legend">
+              <div><span>ยอดชำระแล้ว</span><b>${fmtN(paidTotal)} บาท</b></div>
+              <div><span class="unpaid">ยอดค้างชำระ</span><b>${fmtN(unpaidTotal)} บาท</b></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel acc-pending">
+          <div class="panel-body">
+            <div class="acc-pending-heading"><span class="stat-icon"><i data-lucide="clock-3"></i></span><h3>รับชำระรอตรวจสอบ</h3></div>
+            <div class="acc-pending-figure"><strong>${fmtN(sum(pending, 'total'))}</strong> บาท <span>${fmtN(pending.length)} รายการ</span></div>
+            ${canSee('approvals') ? '<button class="btn btn-ghost" id="dashboardApprovals"><i data-lucide="clipboard-check"></i> เปิดรายการรอตรวจสอบ</button>' : ''}
+          </div>
+        </section>
+
+        <section class="panel acc-employees">
+          <div class="panel-head"><h3>รายได้และผลงานพนักงานวันนี้</h3><span class="sync-tag">ตามสิทธิ์ของบัญชี</span></div>
+          <div class="panel-body">
+            <div class="tbl-wrap"><table class="tbl">
+              <thead><tr><th>รหัสพนักงาน</th><th>ชื่อพนักงาน</th><th class="num">ยอดขายเงินสด</th><th class="num">ยอดลงลูกหนี้</th><th class="num">รวม</th></tr></thead>
+              <tbody>${employeeRows}</tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section class="panel acc-totals">
+          <div class="panel-head"><h3>ข้อมูลสะสมของระบบ</h3></div>
+          <div class="panel-body"><div class="stats-grid">
+            ${card('users', 'ลูกหนี้ค้างชำระ', unpaidCust, 'คน')}
+            ${card('wallet', 'ยอดค้างรวมทั้งหมด', unpaidTotal, 'บาท')}
+            ${card('circle-check-big', 'ยอดชำระแล้ว', paidTotal, 'บาท')}
+            ${card('package', 'จำนวนถังคงค้าง', sum(unpaid, 'jugs'), 'ถัง')}
+          </div></div>
+        </section>
+
+        <div class="report-schedule acc-schedule">
+          <div class="report-clock"><i data-lucide="clock-3"></i></div>
+          <div><b>รายงานอัตโนมัติสำหรับผู้บริหาร</b>
+            <p>เวลารายงาน ${(DB.settings.email.reportTimes || ['08:00', '18:00']).join(' / ')} น. · ${DB.settings.email.enabled && DB.settings.email.reportsEnabled ? 'เปิดการส่งตามเวลา' : 'ยังไม่เปิดการส่งตามเวลา'}</p></div>
+        </div>
+      </div>
+    </div>`;
+
+  $('#quickDailyDebts').onclick = () => navigate('dailyDebts');
+  $('#quickDocumentHistory')?.addEventListener('click', () => navigate('documentHistory'));
+  $('#dashboardApprovals')?.addEventListener('click', () => navigate('approvals'));
+  $('#quickDebt').onclick = () => { navigate(debtArea === 'nai' ? 'debtorsNai' : 'debtorsOther'); openAddDebtor(debtArea === 'nai' ? 'nai' : 'kaset'); };
+  $('#quickCash').onclick = () => { navigate('cashsales'); openAddCash(); };
+  $('#quickCustomer').onclick = () => { navigate(customerArea === 'nai' ? 'customersNai' : 'customersOther'); openAddCustomer(customerArea); };
+  $('#pageContent').querySelectorAll('[data-chart-days], [data-chart-style]').forEach(button => {
+    button.onclick = () => {
+      const { chartDays, chartStyle } = button.dataset;
+      if (chartDays) dashboardDays = Number(chartDays);
+      if (chartStyle) dashboardChartStyle = chartStyle;
+      renderDashboard();
+      renderIcons();
+      const selected = chartDays ? `[data-chart-days="${dashboardDays}"]` : `[data-chart-style="${dashboardChartStyle}"]`;
+      $(selected).focus({ preventScroll: true });
+    };
+  });
+  $('#pageContent').querySelectorAll('[data-day]').forEach(point => {
+    const show = () => {
+      const day = days[Number(point.dataset.day)];
+      $('#chartReadout').textContent = thDate(day.date) + ' · เงินสด ' + fmtN(day.cash) + ' บาท · ลูกหนี้ ' + fmtN(day.debt) + ' บาท · ' + fmtN(day.jugs) + ' ถัง';
+    };
+    point.addEventListener('mouseenter', show);
+    point.addEventListener('focus', show);
+    point.addEventListener('click', show);
+  });
+  updateSyncNotice();
 }
 function showNotifications(){const bell=$('#notificationsBtn');if(bell)bell.dataset.unread='false';openModal('<div class="modal-head"><h3>การแจ้งเตือนล่าสุด</h3><button class="x" onclick="closeModal()">×</button></div><div class="modal-body">'+(notificationHistory.map(item=>'<div class="notification-entry"><i data-lucide="'+(item.type==='error'?'circle-alert':item.type==='success'?'check-circle-2':'info')+'"></i><div><p>'+esc(item.message)+'</p><time>'+new Date(item.at).toLocaleTimeString('th-TH')+'</time></div></div>').join('')||'<div class="sync-empty"><i data-lucide="bell"></i><b>ยังไม่มีการแจ้งเตือน</b></div>')+'</div>');}
 /* Invoice documents are separate snapshots. These editors never update debtors/customers. */
 let invoiceEditing=null,invoiceEditingId=null,invoiceDraftOperation=null,invoiceExpected=null,invoiceUndo=[],invoiceRedo=[],invoiceTemplateDraft=null,invoiceTemplateUndo=[],invoiceTemplateRedo=[],invoiceTemplateDirty=false,invoiceSearch='',invoiceIssued={records:[],cursor:null,busy:false,loaded:false,error:''};
 function invoiceConfig(){return DB.settings.header.invoice||{};}
-function invoiceModel(area,cid,options={}){const rows=scopeRows(DB.debtors).filter(d=>d.area===area&&d.status==='unpaid'&&d.customerId===cid).sort((a,b)=>a.debtDate.localeCompare(b.debtDate));const model=FreshyInvoice.fromDebts(rows,DB.customers.find(c=>c.id===cid)||{},DB.products,invoiceConfig(),{docNo:nextDocNo('INV'),issuedAt:new Date().toISOString(),dueDate:options.dueDate||'',reference:options.reference||'',note:options.note||'',business:DB.settings.business});return model;}
+function invoiceModel(area,cid,options={}){const rows=scopeRows(DB.debtors).filter(d=>inDebtRegion(d,area)&&d.status==='unpaid'&&d.customerId===cid).sort((a,b)=>a.debtDate.localeCompare(b.debtDate));const model=FreshyInvoice.fromDebts(rows,DB.customers.find(c=>c.id===cid)||{},DB.products,invoiceConfig(),{docNo:nextDocNo('INV'),issuedAt:new Date().toISOString(),dueDate:options.dueDate||'',reference:options.reference||'',note:options.note||'',business:DB.settings.business});return model;}
 function invoiceHtml(model){return FreshyInvoice.render(model);}
 function invoicePreview(model,saved=false){openModal('<div class="modal-head"><h3>ตัวอย่างใบแจ้งหนี้ A4</h3><button class="x" onclick="closeModal()">×</button></div><div class="modal-body"><div class="invoice-sheet-scroll"><div class="doc-page">'+invoiceHtml(model)+'</div></div></div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">ปิด</button><button class="btn btn-primary" id="printInvoicePreview">พิมพ์ / บันทึก PDF</button></div>');if(!saved&&!model.source?.debtIds?.length){$('#printInvoicePreview').disabled=true;$('#printInvoicePreview').textContent='ตัวอย่างแบบฟอร์ม';}$('#printInvoicePreview').onclick=async()=>{if(!saved){preparePrint(invoiceHtml(model),model.docNo);return;}$('#printArea').innerHTML='<div class="doc-page">'+invoiceHtml(model)+'</div>';closeModal();if(document.fonts)await document.fonts.ready;await Promise.all([...$('#printArea').querySelectorAll('img')].map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;setTimeout(resolve,5000);})));window.print();};}
 function invoiceDraftStart(model,row=null){if(!isAdmin())return;invoiceEditing=FreshyInvoice.normalize(model);invoiceEditingId=row?.id||null;invoiceDraftOperation=crypto.randomUUID();invoiceExpected=row?FreshySync.clone(row):null;invoiceUndo=[];invoiceRedo=[];navigate('invoiceDocuments');renderInvoiceEditor();}
@@ -787,20 +1072,128 @@ function renderInvoiceTemplates(){if(!isAdmin())return;if(!invoiceTemplateDraft)
 function invoiceSettingsHtml(){const c=invoiceConfig(),issuer={...FreshyInvoice.ISSUER};return '<div class="panel"><div class="panel-head"><h3>ข้อมูลใบแจ้งหนี้ / รหัสสินค้า</h3></div><div class="panel-body"><p class="help-text">ข้อมูลโรงน้ำและ Tax ID ถูกล็อกตามข้อมูลที่ยืนยันแล้ว · ตั้งรหัสสินค้าและปรับขนาดโลโก้ได้</p><div class="invoice-options">'+[['name','ชื่อผู้ออกเอกสาร'],['address','ที่อยู่โรงน้ำ'],['taxId','เลขประจำตัวผู้เสียภาษี / Tax ID'],['phone','เบอร์โทรโรงน้ำ (2 เบอร์)']].map(([k,label])=>'<div class="field"><label>'+label+'</label><input readonly id="invoiceIssuer_'+k+'" value="'+esc(issuer[k])+'"></div>').join('')+[['jugs','สินค้าน้ำถัง'],['packs','สินค้าน้ำแพ็ค']].map(([k,label])=>'<div class="field"><label>'+label+'</label><select id="invoiceProduct_'+k+'"><option value="">จับคู่จากชื่อสินค้า</option>'+DB.products.map(p=>'<option value="'+esc(p.id)+'" '+(c.productMap?.[k]===p.id?'selected':'')+'>'+esc(p.code+' · '+p.name)+'</option>').join('')+'</select></div>').join('')+'<div class="field"><label>ตำบล / อำเภอ / จังหวัด ต่อท้ายชื่อหมู่บ้าน</label><input id="invoiceCustomerLocality" value="'+esc(c.customerLocality||'ตำบลบ้านหัน อำเภอเกษตรสมบูรณ์ จังหวัดชัยภูมิ 36120')+'"></div></div><div class="invoice-actions"><button id="saveInvoiceSettings" class="btn btn-primary">บันทึกข้อมูลใบแจ้งหนี้</button><button id="invoiceSettingsProducts" class="btn btn-ghost">ตั้งรหัสสินค้า</button><button id="invoiceSettingsTemplate" class="btn btn-ghost">ปรับแบบฟอร์ม</button></div><p id="invoiceSettingsStatus" role="status"></p></div></div>';}
 function bindInvoiceSettings(){if(!$('#saveInvoiceSettings'))return;$('#invoiceSettingsProducts').onclick=()=>{settingTab='products';renderSettings();};$('#invoiceSettingsTemplate').onclick=()=>navigate('invoiceTemplates');$('#saveInvoiceSettings').onclick=async()=>{const button=$('#saveInvoiceSettings');button.disabled=true;try{const issuer={};for(const k of ['name','address','taxId','phone'])issuer[k]=$('#invoiceIssuer_'+k).value.trim();if(!issuer.name||!issuer.address||!issuer.phone)throw Error('กรอกชื่อ ที่อยู่ และเบอร์โทรโรงน้ำ');DB.settings.header.invoice={...invoiceConfig(),issuer,productMap:{jugs:$('#invoiceProduct_jugs').value,packs:$('#invoiceProduct_packs').value},customerLocality:$('#invoiceCustomerLocality').value.trim()};dbSave();if(authIdentity&&!(await flushOnline()))throw Error('ข้อมูลยังรอส่ง กรุณาตรวจการซิงก์');$('#invoiceSettingsStatus').textContent='บันทึกข้อมูลใบแจ้งหนี้แล้ว';}catch(e){$('#invoiceSettingsStatus').textContent=e.message;}finally{button.disabled=false;}};}
 
-/* ---------- DEBTORS (nai / other) ---------- */
-let debtorFilter={nai:'all',other:'all'}, debtorSearch='';
+/* ---------- DEBTORS ---------- */
+const { KASET, PHU } = FreshyDistricts;
+let extraDebtDistrict = '';
+const DEBT_REGIONS = { debtorsNai:'nai', debtorsOther:'kaset', debtorsPhu:'phu', debtorsDistricts:'extra' };
+const physicalArea = region => region === 'nai' ? 'nai' : 'other';
+const selectedDistrict = region => region === 'kaset' ? KASET : region === 'phu' ? PHU : region === 'extra' ? extraDebtDistrict : '';
+const isDebtRegion = region => ['nai','kaset','phu','extra','other'].includes(region);
+const inDebtRegion = (row, region) => FreshyDistricts.matches(DB.villages, row, region, extraDebtDistrict);
+const districtOf = name => FreshyDistricts.resolve(DB.villages, name);
+function regionTitle(region) {
+  if (region === 'nai') return 'บ้านนาไฮ';
+  if (region === 'other') return 'บ้านอื่น ๆ';
+  const district = selectedDistrict(region);
+  return district ? 'เขต' + district : 'รอระบุอำเภอ';
+}
+function knownVillages() {
+  return [...new Set([...DB.villages.map(row => row.name), ...DB.customers.map(row => row.village),
+    ...DB.debtors.map(row => row.village), ...FreshyDistricts.names].filter(Boolean))];
+}
+function districtsOutsideMain() {
+  const districts = knownVillages().filter(name => !FreshyDistricts.isNai(name)).map(districtOf);
+  return [...new Set(districts.filter(district => district !== KASET && district !== PHU))];
+}
+function villageNamesFor(region) {
+  return knownVillages().filter(name => !FreshyDistricts.isNai(name) && inDebtRegion({area:'other',village:name},region))
+    .sort((left,right) => left.localeCompare(right,'th'));
+}
+function districtOptions(value = '') {
+  const districts = [...new Set([KASET, PHU, ...districtsOutsideMain().filter(Boolean), value].filter(Boolean))];
+  return '<option value="">เลือกอำเภอ</option>' + districts.map(district =>
+    '<option value="' + esc(district) + '"' + (value === district ? ' selected' : '') + '>' + esc(district) + '</option>'
+  ).join('') + '<option value="__new">เพิ่มชื่ออำเภอเอง</option>';
+}
+function districtField(id, value = '') {
+  return `<div class="field district-field"><label for="${id}">อำเภอ</label><select id="${id}">${districtOptions(value)}</select><input id="${id}_new" placeholder="พิมพ์ชื่ออำเภอ" aria-label="ชื่ออำเภอใหม่" maxlength="60" hidden></div>`;
+}
+function bindDistrictField(id, villageInput, hint) {
+  const field = document.getElementById(id);
+  const custom = document.getElementById(id + '_new');
+  const mapsLink = hint?.querySelector('a');
+  const message = hint?.querySelector('span');
+  function refreshVillage() {
+    const name = villageInput.value.trim();
+    const district = districtOf(name);
+    field.value = district;
+    field.disabled = !!district;
+    custom.hidden = true;
+    custom.value = '';
+    if (mapsLink) {
+      mapsLink.hidden = !name || !!district;
+      if (!mapsLink.hidden) mapsLink.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' จังหวัดชัยภูมิ');
+    }
+    if (message) message.textContent = district ? 'พบอำเภอจากทะเบียนหมู่บ้าน' : name ? 'ยังไม่พบอำเภอ กรุณาเลือกหรือเพิ่มชื่อเอง' : '';
+  }
+  field.addEventListener('change', () => {
+    custom.hidden = field.value !== '__new';
+    if (!custom.hidden) custom.focus();
+  });
+  villageInput.addEventListener('input', refreshVillage);
+  refreshVillage();
+  return refreshVillage;
+}
+function districtValue(id) {
+  const field = document.getElementById(id);
+  return FreshyDistricts.districtName(field.value === '__new' ? document.getElementById(id + '_new').value : field.value);
+}
+function districtHint(id) {
+  return '<p id="' + id + '" class="district-hint full"><span role="status"></span> <a href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer" hidden>ค้นใน Google Maps</a></p>';
+}
+
+function villageFilterMatches(row, region, value) {
+  return region === 'nai' ? String(row.moo) === value : FreshyDistricts.key(row.village) === FreshyDistricts.key(value);
+}
+function matchesDebtSearch(row, query) {
+  const village = row.area === 'nai' ? 'บ้านนาไฮ' : row.village;
+  return [row.customerName, village, FreshyDistricts.districtFor(DB.villages,row)].some(value => String(value || '').includes(query));
+}
+let debtorFilter={nai:'all',kaset:'all',phu:'all',extra:'all'}, debtorSearch='';
 let custSearch={nai:'',other:''}, custCredit={nai:'all',other:'all'};
-let debtorPage={nai:0,other:0},debtorRowPages=Object.create(null);
+let debtorPage={nai:0,kaset:0,phu:0,extra:0},debtorRowPages=Object.create(null);
 const DEBT_ROWS_PER_PAGE=10;
 /* ---------- ADMIN DEBT CORRECTION AND PASSWORD-GATED RECOVERY ---------- */
 let recoveryRecords=null,recoveryUnlocked=false,recoveryError='',recoveryTimer=null,recoveryLoading=false,recoveryGeneration=0;
 function adminDebtButtons(record){return isAdmin()?'<button class="btn btn-ghost btn-sm editAdminDebt" data-id="'+esc(record.id)+'">แก้ไขรายการ</button> <button class="btn btn-danger btn-sm deleteAdminDebt" data-id="'+esc(record.id)+'">ลบรายการ</button>':'';}
 async function adminDebtRequest(action,args={}){
- if(!isAdmin())throw Error('เฉพาะแอดมินเท่านั้น');if(!authIdentity)throw Error('กรุณาเข้าสู่ระบบออนไลน์');
+ if(!isAdmin())throw Error('เฉพาะแอดมินเท่านั้น');
+ if(window.FRESHY_PREVIEW)return demoDebtAction(action,args);
+ if(!authIdentity)throw Error('กรุณาเข้าสู่ระบบออนไลน์');
  if(['edit','delete','restore'].includes(action)&&!(await flushOnline()))throw Error('กรุณาส่งข้อมูลรอซิงก์ให้สำเร็จก่อน');
  const before=FreshySync.shared(DB),result=await apiRequest('/api/debt-admin',{method:'POST',body:JSON.stringify({...args,action,expectedRevision:remoteBase?.settings?._resetRevision||''})});
  if(result.payload){acceptRemote(result.payload,FreshySync.diff(before,FreshySync.shared(DB)));broadcastOnlineChange();renderNav();}
  return result;
+}
+function demoDebtAction(action,args){
+ const findArchive=()=>DB.sentEmails.find(row=>row.id===args.archiveId&&row.type==='deleted-debt'&&row.status==='deleted');
+ if(action==='unlock'){
+  if(args.password!=='admin-demo')throw Error('รหัสสาธิตไม่ถูกต้อง');
+  return;
+ }
+ if(action==='lock')return;
+ if(action==='restore'){
+  if(!recoveryUnlocked)throw Error('กรุณายืนยันรหัสสาธิตก่อน');
+  const archive=findArchive();
+  if(!archive||DB.debtors.some(row=>row.id===archive.record.id))throw Error('รายการนี้ถูกกู้คืนแล้วหรือมีรหัสซ้ำ');
+  DB.debtors.push(archive.record);
+  archive.status='restored';
+  audit('กู้คืนรายการตัวอย่าง',archive.record.customerName);
+  return;
+ }
+ const record=DB.debtors.find(row=>row.id===args.id);
+ if(!record)throw Error('ไม่พบรายการตัวอย่าง');
+ if(action==='edit'){
+  const patch=args.patch,customer=DB.customers.find(row=>row.id===patch.customerId);
+  if(!customer||!/^\d{4}-\d{2}-\d{2}$/.test(patch.debtDate))throw Error('เลือกลูกค้าและวันที่ให้ครบ');
+  if([patch.jugs,patch.packs,patch.jugAmount,patch.packAmount].some(value=>!Number.isFinite(value)||value<0))throw Error('กรอกจำนวนและยอดเงินให้ถูกต้อง');
+  Object.assign(record,patch,{customerName:customer.name,area:customer.area,moo:customer.moo,village:customer.village,total:Math.round((patch.jugAmount+patch.packAmount)*100)/100});
+  audit('แก้ไขลูกหนี้ตัวอย่าง',record.customerName);
+ }else if(action==='delete'){
+  DB.sentEmails.unshift({id:args.operationId,type:'deleted-debt',status:'deleted',record:{...record},ts:new Date().toISOString(),reason:args.reason,deletedBy:me().name});
+  DB.debtors=DB.debtors.filter(row=>row.id!==record.id);
+  audit('ลบลูกหนี้ตัวอย่าง',record.customerName);
+ }
 }
 function openEditAdminDebt(id){
  if(!isAdmin())return;const record=DB.debtors.find(x=>x.id===id);if(!record)return;const expected=FreshySync.clone(record);
@@ -816,11 +1209,13 @@ function openDeleteAdminDebt(id){
 function bindAdminDebtButtons(root=$('#pageContent')){root.querySelectorAll('.editAdminDebt').forEach(b=>b.onclick=()=>openEditAdminDebt(b.dataset.id));root.querySelectorAll('.deleteAdminDebt').forEach(b=>b.onclick=()=>openDeleteAdminDebt(b.dataset.id));}
 function lockRecovery(){recoveryGeneration++;clearTimeout(recoveryTimer);recoveryTimer=null;recoveryRecords=null;recoveryUnlocked=false;recoveryError='';recoveryLoading=false;if(authIdentity&&isAdmin())adminDebtRequest('lock').catch(()=>{});}
 async function loadDeletedRecovery(){
- const generation=recoveryGeneration;recoveryLoading=true;renderDeletedRecovery();try{const data=await apiRequest('/api/debt-admin',{method:'GET'});if(generation!==recoveryGeneration)return;recoveryRecords=data.records;}catch(e){if(generation===recoveryGeneration){recoveryRecords=null;recoveryUnlocked=false;recoveryError=e.message;}}finally{if(generation===recoveryGeneration){recoveryLoading=false;if(currentPage==='deletedRecovery')renderDeletedRecovery();}}
+ const generation=recoveryGeneration;recoveryLoading=true;renderDeletedRecovery();try{const data=window.FRESHY_PREVIEW
+  ? {records:DB.sentEmails.filter(row=>row.type==='deleted-debt'&&row.status==='deleted'&&row.record).map(row=>({archiveId:row.id,record:row.record,deletedAt:row.ts,deletedBy:row.deletedBy,reason:row.reason}))}
+  : await apiRequest('/api/debt-admin',{method:'GET'});if(generation!==recoveryGeneration)return;recoveryRecords=data.records;}catch(e){if(generation===recoveryGeneration){recoveryRecords=null;recoveryUnlocked=false;recoveryError=e.message;}}finally{if(generation===recoveryGeneration){recoveryLoading=false;if(currentPage==='deletedRecovery')renderDeletedRecovery();}}
 }
 function renderDeletedRecovery(){
  if(!isAdmin())return;
- if(!recoveryUnlocked){$('#pageContent').innerHTML='<div class="page-head"><h2>กู้คืนข้อมูลที่ลบ</h2></div><div class="panel"><div class="panel-body"><h3>ยืนยันตัวตนแอดมิน</h3><p>กรอกรหัสผ่านบัญชีที่กำลังเข้าสู่ระบบก่อนดูหรือกู้คืนรายการที่ลบ</p><form id="recoveryUnlockForm"><div class="field"><label for="recoveryPassword">รหัสผ่านบัญชีแอดมิน</label><input id="recoveryPassword" type="password" autocomplete="current-password" maxlength="1024" required></div><p id="recoveryUnlockError" role="alert">'+esc(recoveryError)+'</p><button class="btn btn-primary" id="unlockRecovery">ยืนยันและเข้าหน้ากู้คืน</button></form></div></div>';
+ if(!recoveryUnlocked){$('#pageContent').innerHTML='<div class="page-head"><h2>กู้คืนข้อมูลที่ลบ</h2></div><div class="panel"><div class="panel-body"><h3>ยืนยันตัวตนแอดมิน</h3><p>ใช้รหัสสาธิต <strong>admin-demo</strong> เพื่อเปิดรายการตัวอย่างที่ลบ</p><form id="recoveryUnlockForm"><div class="field"><label for="recoveryPassword">รหัสสาธิต</label><input id="recoveryPassword" type="password" autocomplete="off" maxlength="1024" required></div><p id="recoveryUnlockError" role="alert">'+esc(recoveryError)+'</p><button class="btn btn-primary" id="unlockRecovery">ยืนยันและเข้าหน้ากู้คืน</button></form></div></div>';
  $('#recoveryUnlockForm').onsubmit=async e=>{e.preventDefault();const generation=recoveryGeneration,input=$('#recoveryPassword'),password=input.value,button=$('#unlockRecovery');input.value='';button.disabled=true;try{await adminDebtRequest('unlock',{password});if(generation!==recoveryGeneration||currentPage!=='deletedRecovery'){adminDebtRequest('lock').catch(()=>{});return;}recoveryUnlocked=true;recoveryError='';recoveryTimer=setTimeout(()=>{lockRecovery();if(currentPage==='deletedRecovery')renderDeletedRecovery();},300000);await loadDeletedRecovery();}catch(error){if(button.isConnected){$('#recoveryUnlockError').textContent=error.message;button.disabled=false;}}};return;}
  const rows=recoveryRecords||[];
  $('#pageContent').innerHTML='<div class="page-head"><h2>กู้คืนข้อมูลที่ลบ</h2><button class="btn btn-ghost" id="lockRecovery">ล็อกหน้ากู้คืน</button></div><p class="help-text">กู้คืนด้วยรหัสรายการและสถานะเดิม ระบบไม่สร้างยอดซ้ำ · หน้านี้จะล็อกใน 5 นาที หรือเมื่อออกจากหน้า</p><p role="status">'+(recoveryLoading?'กำลังโหลดรายการที่ลบ…':esc(recoveryError))+'</p><div class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>ลูกค้า</th><th>วันที่ค้าง</th><th>สถานะเดิม</th><th>ยอดเงิน</th><th>วันที่ลบ / ผู้ลบ</th><th>เหตุผล</th><th>กู้คืน</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.record.customerName)+'</td><td>'+esc(thDate(x.record.debtDate))+'</td><td>'+(x.record.status==='paid'?'รับชำระแล้ว':'ค้างชำระ')+'</td><td>'+fmtN(x.record.total)+'</td><td>'+esc(thDateTime(x.deletedAt))+' · '+esc(x.deletedBy)+'</td><td>'+esc(x.reason)+'</td><td><button class="btn btn-primary btn-sm restoreDeletedDebt" data-id="'+esc(x.archiveId)+'">กู้คืนรายการ</button></td></tr>').join('')+'</tbody></table></div></div>'+(!rows.length&&!recoveryLoading?'<div class="empty-state">ไม่มีรายการที่ลบรอกู้คืน</div>':'');
@@ -832,23 +1227,27 @@ function openMobileDebtActions(id){if(!isAdmin())return;const d=DB.debtors.find(
 function debtorRowsHtml(list){return list.map(d=>{
  const payment=FreshyPayments.canReceive(d,me())?`<button class="btn btn-success btn-sm payOne${isAdmin()?'':' staffDebtPayment'}" data-id="${esc(d.id)}"><i data-lucide="check"></i> ชำระแล้ว</button>`:'<span class="pill gray">ดูข้อมูล</span>';
  const actions=isAdmin()?`<button class="btn btn-ghost btn-sm mobileDebtActions" data-id="${esc(d.id)}" aria-label="จัดการรายการวันที่ ${esc(thDate(d.debtDate))}">จัดการ</button><span class="desktopDebtActions">${payment} ${adminDebtButtons(d)}</span>`:payment;
- return `<tr><td>${thDate(d.debtDate)}</td><td class="num">${d.jugs||0}</td><td class="num">${d.packs||0}</td><td class="num">${fmtN(d.jugAmount)}</td><td class="num">${fmtN(d.packAmount)}</td><td class="num"><b>${fmtN(d.total)}</b></td><td class="ce">${actions}</td></tr>`;
+ return `<tr><td data-mobile-label="วันที่ค้าง">${thDate(d.debtDate)}</td><td class="num" data-mobile-label="ถัง">${d.jugs||0}</td><td class="num" data-mobile-label="แพ็ค">${d.packs||0}</td><td class="num" data-mobile-label="เงินน้ำถัง">${fmtN(d.jugAmount)}</td><td class="num" data-mobile-label="เงินน้ำแพ็ค">${fmtN(d.packAmount)}</td><td class="num" data-mobile-label="ยอดรวม (บาท)"><b>${fmtN(d.total)}</b></td><td class="ce">${actions}</td></tr>`;
 }).join('');}
 function renderDebtors(area){
+  const extraDistricts = area === 'extra' ? districtsOutsideMain() : [];
+  if (area === 'extra' && !extraDistricts.includes(extraDebtDistrict)) extraDebtDistrict = extraDistricts[0] || '';
   const tone=area==='nai'?'tone-blue':'tone-orange';
-  let rows=scopeRows(DB.debtors).filter(d=>d.area===area&&d.status==='unpaid');
+  let rows=scopeRows(DB.debtors).filter(d=>inDebtRegion(d,area)&&d.status==='unpaid');
   // filter
+  const villages = area==='nai' ? [] : villageNamesFor(area);
+  if (area!=='nai' && !villages.includes(debtorFilter[area])) debtorFilter[area] = 'all';
   const f=debtorFilter[area];
-  if(area==='nai'&&f!=='all')rows=rows.filter(d=>d.moo===f);
-  if(area==='other'&&f!=='all')rows=rows.filter(d=>d.village===f);
-  if(debtorSearch)rows=rows.filter(d=>d.customerName.includes(debtorSearch));
+  if(f!=='all')rows=rows.filter(d=>villageFilterMatches(d,area,f));
+  if(debtorSearch)rows=rows.filter(d=>matchesDebtSearch(d,debtorSearch));
   // group by customer
   const groups={};
   rows.forEach(d=>{(groups[d.customerId]=groups[d.customerId]||[]).push(d);});
   const filterChips=area==='nai'
     ?['all|ทั้งหมด','7|หมู่ที่ 7','16|หมู่ที่ 16']
-    :['all|ทั้งหมด'].concat(DB.villages.map(v=>v.name+'|'+v.name));
-  let chipsHtml=filterChips.map(c=>{const [v,l]=c.split('|');return '<button class="chip'+(debtorFilter[area]===v?' active':'')+'" data-f="'+esc(v)+'">'+esc(l)+'</button>';}).join('');
+    :null;
+  const chipsHtml=filterChips ? filterChips.map(c=>{const [v,l]=c.split('|');return '<button class="chip'+(debtorFilter[area]===v?' active':'')+'" data-f="'+esc(v)+'">'+esc(l)+'</button>';}).join('') :
+    '<select id="debtorVillageFilter" aria-label="กรองหมู่บ้าน"><option value="all">ทุกหมู่บ้าน</option>'+villages.map(name=>'<option value="'+esc(name)+'"'+(f===name?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select>';
   const emailBtn=canEmail()?'<button class="btn btn-ghost btn-sm" id="emailReportBtn"><i data-lucide="mail"></i> ส่งรายงานทางอีเมล</button>':'';
   const printBtn=canPrint()?'<button class="btn btn-ghost btn-sm" id="printReportBtn"><i data-lucide="printer"></i> ปริ้น A4 / PDF</button>':'';
   let cardsHtml=''; let idx=0;
@@ -864,27 +1263,33 @@ function renderDebtors(area){
     const rowPages=Math.ceil(list.length/DEBT_ROWS_PER_PAGE),rowPage=Math.min(debtorRowPages[cid]||0,rowPages-1);debtorRowPages[cid]=rowPage;
     const rowsHtml=debtorRowsHtml(list.slice(rowPage*DEBT_ROWS_PER_PAGE,(rowPage+1)*DEBT_ROWS_PER_PAGE));
     const rowPager=rowPages>1?`<div class="debtor-row-pager"><button class="btn btn-ghost btn-sm debtRowsPrev" data-cid="${esc(cid)}" ${rowPage===0?'disabled':''} aria-label="รายการก่อนหน้าของ ${esc(list[0].customerName)}">ก่อนหน้า</button><span class="debt-row-range">รายการ ${rowPage*DEBT_ROWS_PER_PAGE+1}–${Math.min((rowPage+1)*DEBT_ROWS_PER_PAGE,list.length)} / ${list.length}</span><button class="btn btn-ghost btn-sm debtRowsNext" data-cid="${esc(cid)}" ${rowPage===rowPages-1?'disabled':''} aria-label="รายการถัดไปของ ${esc(list[0].customerName)}">ถัดไป</button></div>`:'';
-    const meta=area==='nai'?('หมู่ที่ '+(c.moo||list[0].moo||'-')):(c.village||list[0].village||'-');
+    const meta=area==='nai'?('หมู่ที่ '+(c.moo||list[0].moo||'-')):(list[0].village||c.village||'-')+' · '+(FreshyDistricts.districtFor(DB.villages,list[0])||'รอระบุอำเภอ');
     cardsHtml+=`<div class="debtor-card" data-cid="${esc(cid)}" data-name="${esc(list[0].customerName)}">
       <div class="dc-head"><div class="idx">${idx}</div><div><div class="cname">${esc(list[0].customerName)}</div><div class="cmeta">${esc(meta)} · เบอร์โทร: ${esc(customerPhone(c))} · ค้าง ${list.length} ครั้ง</div></div>
-      ${list.every(d=>FreshyPayments.canReceive(d,me()))?`<button class="btn btn-gold btn-sm payAll" data-cid="${cid}"><i data-lucide="badge-check"></i> จ่ายทั้งหมด</button>`:''}
+      ${list.some(d=>FreshyPayments.canReceive(d,me()))?`<button class="btn btn-gold btn-sm payAll" data-cid="${cid}"><i data-lucide="badge-check"></i> จ่ายทั้งหมด</button>`:''}
       ${canEditCustomerPhone(c)?`<button class="btn btn-ghost btn-sm customerPhoneEdit" data-cid="${esc(cid)}">เบอร์โทร</button>`:''}<button class="btn btn-ghost btn-sm debtorDocument" data-cid="${cid}" aria-label="เปิดเอกสารลูกหนี้ ${esc(list[0].customerName)}"><i data-lucide="file-text"></i> เอกสารลูกหนี้</button></div>
-      <div class="tbl-scroll"><table><thead><tr><th>วันที่ค้าง</th><th class="num">ถัง</th><th class="num">แพ็ค</th><th class="num">เงินน้ำถัง</th><th class="num">เงินน้ำแพ็ค</th><th class="num">ยอดรวม</th><th class="ce">จัดการ</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+      <div class="tbl-scroll"><table class="debt-detail-table"><thead><tr><th>วันที่ค้าง</th><th class="num">ถัง</th><th class="num">แพ็ค</th><th class="num">เงินน้ำถัง</th><th class="num">เงินน้ำแพ็ค</th><th class="num">ยอดรวม</th><th class="ce">จัดการ</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
       ${rowPager}<div class="dc-foot"><span>รวม <b>${tj}</b> ถัง</span><span><b>${tp}</b> แพ็ค</span><span class="total">ค้างทั้งหมด ${fmtN(tt)} บาท</span><span style="width:100%;font-size:11px;color:var(--muted);margin-top:4px;border-top:1px dashed var(--border);padding-top:6px">บันทึกล่าสุดโดย <b>${esc(creator)}</b> · ${thDateTimeSec(latest.createdAt)}</span></div>
     </div>`;
   });
   if(!cardsHtml)cardsHtml='<div class="empty-state"><i data-lucide="party-popper"></i><p>ไม่มีลูกหนี้ค้างชำระในหมวดนี้</p></div>';
   $('#pageContent').innerHTML=`
   <div class="${tone}">
-    <div class="page-head"><h2>ลูกหนี้ค้างชำระ ${area==='nai'?'บ้านนาไฮ':'บ้านอื่น ๆ'}</h2><span class="desc">แสดงแบบ 1 ลูกค้า 1 ตาราง · ข้อมูลแยกอัตโนมัติจากฐานข้อมูล</span>
+    <div class="page-head"><h2>ลูกหนี้ค้างชำระ ${esc(regionTitle(area))}</h2>
       <div class="actions"><button class="btn btn-gold btn-sm" id="addDebtorBtn"><i data-lucide="plus"></i> เพิ่มรายการลูกหนี้</button>${printBtn}${emailBtn}</div></div>
     <div class="toolbar">
-      <div class="search-box"><i data-lucide="search"></i><input id="debtorSearch" placeholder="พิมพ์ชื่อลูกหนี้เพื่อค้นหา..." value="${esc(debtorSearch)}"><div class="search-suggest hidden" id="searchSuggest"></div></div>
+      <div class="search-box"><i data-lucide="search"></i><input id="debtorSearch" aria-label="ค้นหาลูกหนี้หรือหมู่บ้าน" placeholder="ค้นหาชื่อลูกหนี้หรือหมู่บ้าน…" value="${esc(debtorSearch)}"><div class="search-suggest hidden" id="searchSuggest"></div></div>
+      ${area==='extra'?'<select id="extraDebtDistrict" aria-label="เลือกอำเภอ">'+extraDistricts.map(d=>'<option value="'+esc(d)+'"'+(d===extraDebtDistrict?' selected':'')+'>'+esc(d||'รอระบุอำเภอ')+'</option>').join('')+'</select>':''}
       <div class="filter-chips">${chipsHtml}</div>
     </div>
     <div class="debtor-cards">${cardsHtml}</div><div class="pager"><button class="btn btn-ghost btn-sm" id="debtPrev" ${debtorPage[area]===0?'disabled':''}>ก่อนหน้า</button><span>หน้า ${debtorPage[area]+1} / ${pages} · ${ids.length} ลูกหนี้</span><button class="btn btn-ghost btn-sm" id="debtNext" ${debtorPage[area]>=pages-1?'disabled':''}>ถัดไป</button></div>
   </div>`;
-  // events
+  $('#extraDebtDistrict')?.addEventListener('change', event => {
+    extraDebtDistrict = event.target.value; debtorFilter.extra = 'all'; debtorPage.extra = 0; renderDebtors('extra');
+  });
+  $('#debtorVillageFilter')?.addEventListener('change', event => {
+    debtorFilter[area] = event.target.value; debtorPage[area] = 0; renderDebtors(area);
+  });
   $('#pageContent').querySelectorAll('.customerPhoneEdit').forEach(button=>button.onclick=()=>openCustomerPhone(button.dataset.cid));
   $('#pageContent').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{debtorFilter[area]=b.dataset.f;debtorPage[area]=0;renderDebtors(area);}));
   const si=$('#debtorSearch'); const sug=$('#searchSuggest');
@@ -893,7 +1298,7 @@ function renderDebtors(area){
   $('#debtPrev').onclick=()=>{debtorPage[area]--;renderDebtors(area);attachCsv();};$('#debtNext').onclick=()=>{debtorPage[area]++;renderDebtors(area);attachCsv();};
   $('#addDebtorBtn').addEventListener('click',()=>openAddDebtor(area));
   $('#pageContent .debtor-cards').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.classList.contains('mobileDebtActions')){openMobileDebtActions(b.dataset.id);return;}if(b.classList.contains('editAdminDebt')){openEditAdminDebt(b.dataset.id);return;}if(b.classList.contains('deleteAdminDebt')){openDeleteAdminDebt(b.dataset.id);return;}if(b.classList.contains('payOne')){markPaid(b.dataset.id);return;}if(!b.matches('.debtRowsPrev,.debtRowsNext')||b.disabled)return;const cid=b.dataset.cid,list=groups[cid],card=b.closest('.debtor-card'),pages=Math.ceil(list.length/DEBT_ROWS_PER_PAGE);const page=Math.max(0,Math.min(pages-1,debtorRowPages[cid]+(b.classList.contains('debtRowsNext')?1:-1)));debtorRowPages[cid]=page;card.querySelector('tbody').innerHTML=debtorRowsHtml(list.slice(page*DEBT_ROWS_PER_PAGE,(page+1)*DEBT_ROWS_PER_PAGE));card.querySelector('.debt-row-range').textContent='รายการ '+(page*DEBT_ROWS_PER_PAGE+1)+'–'+Math.min((page+1)*DEBT_ROWS_PER_PAGE,list.length)+' / '+list.length;card.querySelector('.debtRowsPrev').disabled=page===0;card.querySelector('.debtRowsNext').disabled=page===pages-1;renderIcons();};
-  $('#pageContent').querySelectorAll('.payAll').forEach(b=>b.addEventListener('click',()=>markPaid(scopeRows(DB.debtors).filter(d=>d.customerId===b.dataset.cid&&d.status==='unpaid').map(d=>d.id))));
+  $('#pageContent').querySelectorAll('.payAll').forEach(b=>b.addEventListener('click',()=>markPaid(groups[b.dataset.cid].filter(d=>FreshyPayments.canReceive(d,me())).map(d=>d.id))));
   if(printBtn)$('#printReportBtn').addEventListener('click',()=>openPrintOptions(area));
   if(emailBtn)$('#emailReportBtn').addEventListener('click',()=>openEmailReport(area));
   attachCsv();updateSyncNotice();
@@ -906,10 +1311,11 @@ async function markPaid(value){
  try{await paymentAction('receive',ids);toast(isAdmin()?'บันทึกรับชำระและอนุมัติแล้ว':'รับชำระเรียบร้อยแล้ว รอแอดมินตรวจสอบหรืออนุมัติ','success');renderNav();renderPage();}
  catch(e){toast(e.message,'error');}finally{buttons.forEach(b=>b.disabled=false);}
 }
-function openAddDebtor(area){
-  const villageList=DB.villages.map(v=>v.name);
+function openAddDebtor(region){
+  const area=physicalArea(region);
+  const villageList=knownVillages().filter(name=>!FreshyDistricts.isNai(name));
   openModal(`
-    <div class="modal-head"><h3><i data-lucide="plus-circle"></i> เพิ่มรายการลูกหนี้ค้างจ่าย ${area==='nai'?'บ้านนาไฮ':'บ้านอื่น ๆ'}</h3><button class="x" onclick="closeModal()"><i data-lucide="x"></i></button></div>
+    <div class="modal-head"><h3><i data-lucide="plus-circle"></i> เพิ่มรายการลูกหนี้ค้างจ่าย ${esc(regionTitle(region))}</h3><button class="x" onclick="closeModal()"><i data-lucide="x"></i></button></div>
     <div class="modal-body">
       <p style="font-size:13px;color:var(--muted);margin-bottom:12px">เลือกชื่อลูกหนี้ กรอกจำนวนและยอดเงิน แล้วกดปุ่มบันทึกด้านล่าง</p>
       <div class="form-grid debt-form-grid">
@@ -919,6 +1325,7 @@ function openAddDebtor(area){
         </div>
         <div class="field"><label>รหัสลูกหนี้ (ระบบรันอัตโนมัติ)</label><input id="f_code" readonly style="background:#f1f3f6;font-weight:700;color:var(--navy2)" value="รอพิมพ์ชื่อ"></div>
         <div class="field"><label>${area==='nai'?'หมู่ที่ (พิมพ์ 7 หรือ 16 ได้)':'ชื่อบ้าน / หมู่บ้าน'}</label><input id="f_area" class="f-step" autocomplete="off" list="villageSuggestions" placeholder="${area==='nai'?'เช่น 7 หรือ 16':'เลือก/พิมพ์หมู่บ้าน'}"></div><datalist id="villageSuggestions">${(area==='nai'?['7','16']:villageList).map(v=>'<option value="'+esc(v)+'"></option>').join('')}</datalist><div class="field full"><label>รหัสหมู่บ้าน (อัตโนมัติ)</label><input id="f_villageCode" readonly></div>
+        ${area==='other'?districtField('f_district')+districtHint('f_districtHint'):''}
         <div class="debt-product-group jug-group full"><div class="field"><label>จำนวนถังที่ค้าง</label><input type="number" inputmode="numeric" id="f_jugs" class="f-step" value="0" min="0"></div><div class="field"><label>เงินค้างน้ำถัง (บาท)</label><input type="number" inputmode="decimal" id="f_ja" class="f-step debt-money" value="0" min="0"></div></div>
         <div class="debt-product-group pack-group full"><div class="field"><label>จำนวนแพ็คที่ค้าง</label><input type="number" inputmode="numeric" id="f_packs" class="f-step" value="0" min="0"></div><div class="field"><label>เงินค้างน้ำแพ็ค (บาท)</label><input type="number" inputmode="decimal" id="f_pa" class="f-step debt-money" value="0" min="0"></div></div>
         <div class="field full"><label>วันที่ค้างชำระ</label><input type="date" id="f_date" class="f-step" value="${todayStr()}"></div>
@@ -929,12 +1336,13 @@ function openAddDebtor(area){
   $('#modalBox').classList.add('debt-entry-modal');
   let selectedCustId=null;
   const nameI=$('#f_name'), sug=$('#f_nameSug'), codeI=$('#f_code'), areaI=$('#f_area');
+  const refreshDistrict = area === 'other' ? bindDistrictField('f_district',areaI,$('#f_districtHint')) : ()=>{};
   const villageName=()=>area==='nai'?'บ้านนาไฮ หมู่ '+areaI.value.trim():areaI.value.trim();
   const updateVillageCode=()=>{$('#f_villageCode').value=areaI.value.trim()?FreshyFeatures.villageCode(DB.villages,villageName()):'รอเลือกหมู่บ้าน';};areaI.addEventListener('input',updateVillageCode);
   function applyCustomer(c){
     if(c){selectedCustId=c.id;codeI.value=c.code;areaI.value=area==='nai'?(c.moo||''):(c.village||'');}
     else{selectedCustId=null;codeI.value=nextCustomerCode();}
-    updateVillageCode();
+    updateVillageCode(); refreshDistrict();
   }
   nameI.addEventListener('input',()=>{
     const v=nameI.value.trim();
@@ -976,21 +1384,33 @@ function openAddDebtor(area){
     if(![jugs,packs,ja,pa].every(x=>Number.isFinite(x)&&x>=0)||!Number.isInteger(jugs)||!Number.isInteger(packs)){toast('จำนวนต้องเป็นจำนวนเต็ม และยอดเงินต้องไม่ติดลบ','error');return;}
     if(jugs+packs===0){toast('กรุณาระบุจำนวนถังหรือแพ็ค','error');return;}
     if(!areaI.value.trim()||!/^\d{4}-\d{2}-\d{2}$/.test($('#f_date').value)){toast('กรุณาระบุหมู่บ้านและวันที่ค้าง','error');return;}
-    const saveBtn=$('#saveDebtor');saveBtn.disabled=true;let villageRecord;try{villageRecord=await ensureVillage(villageName());}catch(e){saveBtn.disabled=false;toast(e.message,'error');return;}
+    const district = area==='nai' ? KASET : districtValue('f_district');
+    if (!district) { toast('กรุณาเลือกหรือกรอกอำเภอ','error'); $('#f_district').focus(); return; }
+    if (area==='other' && FreshyDistricts.isNai(villageName())) { toast('กรุณาบันทึกบ้านนาไฮในหน้าลูกหนี้บ้านนาไฮ','error'); return; }
+    if (area==='nai' && !['7','16'].includes(areaI.value.trim())) { toast('กรุณาเลือกหมู่ที่ 7 หรือ 16','error'); return; }
+    const saveBtn=$('#saveDebtor');saveBtn.disabled=true;let villageRecord;try{villageRecord=await ensureVillage(villageName(),district);}catch(e){saveBtn.disabled=false;toast(e.message,'error');return;}
     let c=selectedCustId?DB.customers.find(x=>x.id===selectedCustId):null;
     if(!c){
       let code;try{code=await reserveCustomerCode();}catch(error){saveBtn.disabled=false;toast(syncErrorText(error.message),'error');return;}
-      c=dbAdd('customers',{code,name,area,villageId:villageRecord.id,villageCode:villageRecord.code,moo:area==='nai'?areaI.value.trim():'',village:area==='other'?areaI.value.trim():'',address:'',createdAt:todayStr(),createdBy:me().id,managedBy:me().id,responsibleBy:me().id});
+      c=dbAdd('customers',{code,name,area,villageId:villageRecord.id,villageCode:villageRecord.code,moo:area==='nai'?areaI.value.trim():'',village:area==='other'?villageRecord.name:'',address:'',createdAt:todayStr(),createdBy:me().id,managedBy:me().id,responsibleBy:me().id});
       audit('เพิ่มลูกค้าใหม่',name+' ('+code+')');
       sendAlert('newcustomer','[แจ้งเตือน] พนักงานเพิ่มลูกหนี้ใหม่ รหัสใหม่ '+code,'<p>พนักงาน <b>'+esc(me().name)+'</b> ได้เพิ่มลูกหนี้ใหม่ในระบบ</p><ul><li>ชื่อ: '+esc(name)+'</li><li>รหัสลูกหนี้ใหม่: <b>'+code+'</b> (ระบบรันอัตโนมัติ ไม่ซ้ำกับคนอื่น)</li><li>หมวด: '+(area==='nai'?'บ้านนาไฮ':'บ้านอื่น ๆ')+'</li></ul>');
     }
     const moo=area==='nai'?(areaI.value.trim()||c.moo||''):(c.moo||'');
-    const village=area==='other'?(areaI.value.trim()||c.village||''):(c.village||'');
+    const village=area==='other'?villageRecord.name:(c.village||'');
     const d=dbAdd('debtors',{customerId:c.id,customerName:c.name,area,moo,village,villageId:villageRecord.id,villageCode:villageRecord.code,debtDate:$('#f_date').value,jugs,packs,jugAmount:ja,packAmount:pa,total:ja+pa,status:'unpaid',createdAt:new Date().toISOString(),createdBy:me().id});
     audit('เพิ่มลูกหนี้',c.name+' ค้าง '+fmtN(d.total)+' บาท');
     if(DB.settings.email.alerts.addDebtor)sendAlert('addDebtor','[แจ้งเตือน] พนักงานเพิ่มรายการลูกหนี้',
       `<p>พนักงาน <b>${esc(me().name)}</b> เพิ่มรายการลูกหนี้</p><ul><li>ชื่อลูกหนี้: ${esc(c.name)} (${esc(c.code)})</li><li>หมู่บ้าน/หมู่ที่: ${esc(area==='nai'?'บ้านนาไฮ หมู่ที่ '+moo:village)}</li><li>วันที่ค้าง: ${thDate(d.debtDate)}</li><li>จำนวนถังค้าง: ${jugs} ถัง</li><li>จำนวนแพ็คค้าง: ${packs} แพ็ค</li><li>เงินค้างน้ำแพ็ค: ${fmtN(pa)} บาท</li><li>ยอดค้างรวม: ${fmtN(d.total)} บาท</li></ul>`);
-    const ok=authIdentity?await flushOnline():true,confirmed=!authIdentity||remoteBase?.debtors?.some(row=>row.id===d.id);closeModal();renderPage();if(!ok||!confirmed){toast(syncIssues.some(item=>item.change.id===d.id||item.change.id===c.id)?'เก็บรายการไว้ให้ตรวจสอบแล้ว · เปิดข้อมูลรอส่งเพื่อดูรายละเอียด':'เก็บรายการไว้ในเครื่องแล้ว · ระบบจะส่งต่อเมื่อเชื่อมต่อได้','info');return;}toast(authIdentity?'บันทึกลงฐานข้อมูลแล้ว (รหัส '+c.code+')':'บันทึกข้อมูลสาธิตแล้ว','success');askContinueDebtor(area);
+    const ok=authIdentity?await flushOnline():true,confirmed=!authIdentity||remoteBase?.debtors?.some(row=>row.id===d.id);closeModal();renderPage();if(!ok||!confirmed){toast(syncIssues.some(item=>item.change.id===d.id||item.change.id===c.id)?'เก็บรายการไว้ให้ตรวจสอบแล้ว · เปิดข้อมูลรอส่งเพื่อดูรายละเอียด':'เก็บรายการไว้ในเครื่องแล้ว · ระบบจะส่งต่อเมื่อเชื่อมต่อได้','info');return;}const actualDistrict = districtOf(villageRecord.name) || district;
+    if (!inDebtRegion(d,region)) {
+      const target = actualDistrict===KASET ? 'debtorsOther' : actualDistrict===PHU ? 'debtorsPhu' : 'debtorsDistricts';
+      extraDebtDistrict = target==='debtorsDistricts' ? actualDistrict : extraDebtDistrict;
+      debtorSearch = ''; debtorFilter[DEBT_REGIONS[target]] = 'all'; debtorPage[DEBT_REGIONS[target]] = 0;
+      navigate(target);
+    }
+    toast('บันทึกลูกหนี้แล้ว · ' + (area==='nai'?'บ้านนาไฮ':'เขต'+actualDistrict),'success');
+    $('#addDebtorBtn')?.focus();
   });
 }
 
@@ -1192,20 +1612,27 @@ function buildCustomerReportHtml(area){
   return {html:body,docNo};
 }
 function openAddCustomer(area){
-  const villageOpts=area==='other'?DB.villages.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+'</option>').join(''):'';
+  const villageOpts=knownVillages().filter(name=>!FreshyDistricts.isNai(name)).map(name=>'<option value="'+esc(name)+'"></option>').join('');
   openModal(`<div class="modal-head"><h3><i data-lucide="user-plus"></i> เพิ่มข้อมูลลูกค้า</h3><button class="x" onclick="closeModal()"><i data-lucide="x"></i></button></div>
   <div class="modal-body"><div class="form-grid">
     <div class="field"><label>รหัสลูกค้า</label><input id="c_code" placeholder="ระบบออกรหัสอัตโนมัติเมื่อบันทึก"></div>
     <div class="field"><label>ชื่อลูกค้า</label><input id="c_name"></div>
-    ${area==='nai'?'<div class="field"><label>หมู่ที่</label><select id="c_moo" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px"><option value="7">หมู่ที่ 7</option><option value="16">หมู่ที่ 16</option></select></div>':'<div class="field"><label>หมู่บ้าน</label><select id="c_village" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px">'+villageOpts+'</select></div>'}
+    ${area==='nai'?'<div class="field"><label>หมู่ที่</label><select id="c_moo" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px"><option value="7">หมู่ที่ 7</option><option value="16">หมู่ที่ 16</option></select></div>':'<div class="field"><label for="c_village">หมู่บ้าน</label><input id="c_village" list="customerVillageSuggestions" autocomplete="off"><datalist id="customerVillageSuggestions">'+villageOpts+'</datalist></div>'+districtField('c_district')+districtHint('c_districtHint')}
     <div class="field"><label for="c_phone">เบอร์โทร</label><input id="c_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="60" placeholder="ไม่มีเบอร์โทร เว้นว่างได้"></div><div class="field full"><label>ที่อยู่</label><input id="c_addr"></div>
   </div></div>
   <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">ยกเลิก</button><button class="btn btn-primary" id="saveCust"><i data-lucide="save"></i> บันทึก</button></div>`);
+  if (area==='other') bindDistrictField('c_district',$('#c_village'),$('#c_districtHint'));
   $('#saveCust').addEventListener('click',async()=>{
     const name=$('#c_name').value.trim(); if(!name){toast('กรุณากรอกชื่อลูกค้า','error');return;}
-    const saveButton=$('#saveCust');saveButton.disabled=true;let code;try{code=$('#c_code').value.trim()||await reserveCustomerCode();}catch(error){saveButton.disabled=false;toast(syncErrorText(error.message),'error');return;}
+    const villageName = area==='other' ? $('#c_village').value.trim() : '';
+    const district = area==='other' ? districtValue('c_district') : KASET;
+    if (area==='other' && (!villageName || !district || FreshyDistricts.isNai(villageName))) {
+      toast('กรุณาระบุหมู่บ้านและอำเภอ หรือใช้หน้าบ้านนาไฮสำหรับลูกค้าบ้านนาไฮ','error'); return;
+    }
+    const saveButton=$('#saveCust');saveButton.disabled=true;let code,village;
+    try{code=$('#c_code').value.trim()||await reserveCustomerCode();if(area==='other')village=await ensureVillage(villageName,district);}catch(error){saveButton.disabled=false;toast(syncErrorText(error.message),'error');return;}
     dbAdd('customers',{code,name,area,
-      moo:area==='nai'?$('#c_moo').value:'',village:area==='other'?$('#c_village').value:'',address:$('#c_addr').value.trim(),phone:$('#c_phone').value.trim(),
+      moo:area==='nai'?$('#c_moo').value:'',village:village?.name||'',...(village?{villageId:village.id,villageCode:village.code}:{}),address:$('#c_addr').value.trim(),phone:$('#c_phone').value.trim(),
       createdAt:todayStr(),createdBy:me().id,managedBy:me().id,responsibleBy:me().id});
     audit('เพิ่มลูกค้า',name);closeModal();toast('เพิ่มลูกค้าแล้ว','success');renderPage();
   });
@@ -1446,10 +1873,25 @@ function renderSettings(){
     <div class="panel-body" style="border-top:1px solid var(--border)"><button class="btn btn-primary" id="saveProd"><i data-lucide="save"></i> บันทึกรายการสินค้า</button></div></div>`;
   }
   else if(settingTab==='villages'){
-    const vhtml=DB.villages.map(v=>`<div class="village-setting-row"><span>${esc(v.name)}</span><input class="v_code" data-id="${v.id}" aria-label="รหัสหมู่บ้าน ${esc(v.name)}" value="${esc(FreshyFeatures.villageCode(DB.villages,v.name))}" maxlength="30"><button class="btn btn-ghost btn-sm delV" data-id="${v.id}">ลบ</button></div>`).join('');
-    body=`<div class="panel"><div class="panel-head"><h3><i data-lucide="map-pinned"></i> รายชื่อหมู่บ้าน (ลูกหนี้บ้านอื่น ๆ)</h3></div><div class="panel-body">
-      <div style="margin-bottom:12px">${vhtml||'<span style="color:var(--muted);font-size:13px">ยังไม่มีหมู่บ้านเพิ่มเติม</span>'}</div>
-      <button class="btn btn-primary" id="saveVillageCodes">บันทึกรหัสหมู่บ้าน</button><div class="field" style="margin-top:18px"><label>รหัสสำหรับหมู่บ้านใหม่ (เว้นว่างให้รันอัตโนมัติ)</label><input id="v_code_new" maxlength="30"></div><div style="display:flex;gap:8px"><input id="v_name" placeholder="ชื่อหมู่บ้าน เช่น บ้านโนนสูง" style="flex:1;padding:10px;border:1.5px solid var(--border);border-radius:10px"><button class="btn btn-gold" id="addVillage"><i data-lucide="plus"></i> เพิ่ม</button></div></div></div>`;
+    const villageRows = DB.villages.filter(village => !FreshyDistricts.isNai(village.name));
+    const vhtml = villageRows.map((village,index) => `<div class="village-setting-row" data-village-id="${esc(village.id)}">
+      <strong>${esc(village.name)}</strong>
+      <div class="field"><label for="v_code_${index}">รหัสหมู่บ้าน</label><input id="v_code_${index}" class="v_code" value="${esc(FreshyFeatures.villageCode(DB.villages,village.name))}" maxlength="30"></div>
+      ${districtField('v_district_'+index,districtOf(village.name))}
+      <button type="button" class="btn btn-ghost btn-sm delV" data-id="${esc(village.id)}">ลบ</button>
+    </div>`).join('');
+    const unknownNames = knownVillages().filter(name => !districtOf(name) && !FreshyDistricts.findVillage(DB.villages,name));
+    body = `<div class="panel village-settings"><div class="panel-head"><h3><i data-lucide="map-pinned"></i> หมู่บ้านและอำเภอ</h3></div>
+      <div class="panel-body"><p class="help-text">บ้านนาไฮ หมู่ที่ 7 และ 16 อยู่ในเกษตรสมบูรณ์</p>
+      <div id="villageSettingsRows">${vhtml || '<p>ยังไม่มีหมู่บ้านในทะเบียน</p>'}</div>
+      ${vhtml?'<button class="btn btn-primary" id="saveVillageCodes">บันทึกหมู่บ้านและอำเภอ</button>':''}
+      <div class="form-grid village-add">
+        <div class="field"><label for="v_name">ชื่อหมู่บ้านใหม่</label><input id="v_name" list="unassignedVillageNames" placeholder="พิมพ์หรือเลือกชื่อหมู่บ้าน" maxlength="90">
+        <datalist id="unassignedVillageNames">${unknownNames.map(name=>'<option value="'+esc(name)+'"></option>').join('')}</datalist></div>
+        <div class="field"><label for="v_code_new">รหัสหมู่บ้าน (กรอกเพิ่มได้)</label><input id="v_code_new" maxlength="30"></div>
+        ${districtField('v_newDistrict')}${districtHint('v_newDistrictHint')}
+      </div>
+      <button class="btn btn-gold" id="addVillage"><i data-lucide="plus"></i> เพิ่มหมู่บ้าน</button></div></div>`;
   }
   else if(settingTab==='email')body=`<div class="panel"><div class="panel-head"><h3><i data-lucide="mail"></i> การตั้งค่าอีเมลแจ้งเตือน</h3></div><div class="panel-body"><div class="form-grid">
     <label class="perm-item full"><input type="checkbox" id="em_en" ${s.email.enabled?'checked':''}> เปิดใช้งานการส่งอีเมลแจ้งเตือน</label>
@@ -1492,6 +1934,14 @@ function renderSettings(){
   </div></div>`;
   $('#pageContent').innerHTML='<div class="page-head"><h2>การตั้งค่าระบบ</h2><span class="desc">แยกเป็นหมวดหมู่ชัดเจน ไม่ต้องแก้ไขโค้ด</span></div><div class="tabs">'+tabsHtml+'</div>'+body;
   $('#pageContent').querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{settingTab=t.dataset.t;renderSettings();}));
+  if(window.FRESHY_PREVIEW&&['db','email'].includes(settingTab)){
+    const area=$('#pageContent .panel-body');
+    const note=document.createElement('p');
+    note.className='preview-only-note';
+    note.textContent='หน้าสาธิตสำหรับตรวจหน้าจอ การเชื่อมฐานข้อมูลและส่งอีเมลใช้ได้ในระบบจริง';
+    area?.prepend(note);
+    area?.querySelectorAll('input,select,textarea,button').forEach(control=>control.disabled=true);
+  }
   // save handlers
   const bind=(id,fn)=>{const el=$(id);if(el)el.addEventListener('click',fn);};
   bind('#saveAccessHours',async()=>{
@@ -1507,6 +1957,7 @@ function renderSettings(){
   bind('#resetBiz',()=>{s.business=defaultSettings().business;dbSave();renderSettings();toast('รีเซ็ตแล้ว','success');});
   bind('#saveHeader',()=>{Object.assign(s.header,{showLogo:$('#h_logo').checked,showName:$('#h_name').checked,logoDataUrl:$('#h_logoUrl').value});dbSave();toast('บันทึกแล้ว','success');});
   bind('#saveDb',async()=>{
+    if(window.FRESHY_PREVIEW)return;
     const mode=$('#d_mode').value,url=$('#d_url').value.trim().replace(/\/$/,''),key=$('#d_sk').value.trim();
     if(mode==='supabase'&&(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!key)){toast('กรอก Project URL และ Publishable/Anon Key ให้ครบ','error');return;}
     if(key.startsWith('sb_secret_')){toast('ห้ามใช้ Secret Key ในหน้าเว็บ','error');return;}
@@ -1520,7 +1971,7 @@ function renderSettings(){
     $('#appShell').classList.add('hidden');$('#loginScreen').classList.remove('hidden');toast('เปลี่ยนโครงการฐานข้อมูลแล้ว กรุณายืนยันบัญชีอีกครั้ง','success');
   });
   bind('#testDbBtn',()=>{
-    const st=$('#testDbStatus');if(!st)return;
+    const st=$('#testDbStatus');if(!st||window.FRESHY_PREVIEW)return;
     const url=($('#d_url').value||'').trim().replace(/\/$/,'');const key=($('#d_sk').value||'').trim();
     if(!url||!key){st.textContent='✗ กรุณากรอก Supabase Project URL และ Anon Key ให้ครบ';st.style.color='var(--red)';return;}
     st.textContent='กำลังทดสอบการเชื่อมต่อ...';st.style.color='var(--orange)';
@@ -1539,9 +1990,56 @@ function renderSettings(){
       DB.products[idx].returnable=$('#prodList').querySelector('.p_ret[data-i="'+idx+'"]').checked;
     });dbSave();toast('บันทึกรายการสินค้าแล้ว','success');
   });
-  bind('#addVillage',()=>{const name=$('#v_name').value.trim();if(!name)return;if(DB.villages.some(v=>v.name===name)){toast('ชื่อหมู่บ้านนี้มีอยู่แล้ว','error');return;}const code=$('#v_code_new').value.trim()||FreshyFeatures.villageCode(DB.villages,name);if(DB.villages.some(v=>FreshyFeatures.villageCode(DB.villages,v.name).toLowerCase()===code.toLowerCase())){toast('รหัสหมู่บ้านซ้ำ','error');return;}dbAdd('villages',{name,code});toast('เพิ่มหมู่บ้านแล้ว','success');renderSettings();});
-  bind('#saveVillageCodes',async()=>{const fields=[...document.querySelectorAll('.v_code')],codes=fields.map(f=>f.value.trim());if(codes.some(x=>!x)||new Set(codes.map(x=>x.toLowerCase())).size!==codes.length){toast('รหัสหมู่บ้านต้องไม่ว่างและไม่ซ้ำ','error');return;}fields.forEach((f,i)=>dbUpdate('villages',f.dataset.id,{code:codes[i]}));toast(authIdentity?(await flushOnline()?'บันทึกรหัสหมู่บ้านออนไลน์แล้ว':'รหัสหมู่บ้านยังรอส่ง'):'บันทึกรหัสหมู่บ้านสาธิตแล้ว','info');});
-  $('#pageContent').querySelectorAll('.delV').forEach(b=>b.addEventListener('click',()=>{dbRemove('villages',b.dataset.id);renderSettings();}));
+  const villageNameInput = $('#v_name');
+  if (villageNameInput) bindDistrictField('v_newDistrict',villageNameInput,$('#v_newDistrictHint'));
+  const villageRows = [...$('#pageContent').querySelectorAll('[data-village-id]')];
+  villageRows.forEach((_,index) => {
+    const field = $('#v_district_'+index);
+    field.onchange = () => {
+      const custom = $('#v_district_'+index+'_new');
+      custom.hidden = field.value !== '__new';
+      if (!custom.hidden) custom.focus();
+    };
+  });
+  bind('#addVillage',async()=>{
+    const name = villageNameInput.value.trim();
+    if (!name) { toast('กรุณากรอกชื่อหมู่บ้าน','error'); return; }
+    if (FreshyDistricts.isNai(name) || FreshyDistricts.findVillage(DB.villages,name)) { toast('หมู่บ้านนี้มีอยู่แล้ว','error'); return; }
+    const district = districtValue('v_newDistrict');
+    if (!district) { toast('กรุณาเลือกหรือกรอกอำเภอ','error'); return; }
+    const code = $('#v_code_new').value.trim() || FreshyFeatures.villageCode(DB.villages,name);
+    if (DB.villages.some(village=>FreshyFeatures.villageCode(DB.villages,village.name).toLowerCase()===code.toLowerCase())) {
+      toast('รหัสหมู่บ้านซ้ำ','error'); return;
+    }
+    dbAdd('villages',{name,code,district});
+    const saved = !authIdentity || await flushOnline();
+    toast(saved?'เพิ่มหมู่บ้านแล้ว':'เพิ่มหมู่บ้านแล้ว · รอส่งข้อมูล',saved?'success':'info');
+    renderNav(); renderSettings();
+  });
+  bind('#saveVillageCodes',async()=>{
+    const edits = villageRows.map((row,index)=>({
+      id:row.dataset.villageId,code:row.querySelector('.v_code').value.trim(),district:districtValue('v_district_'+index),
+      custom:$('#v_district_'+index).value==='__new'
+    }));
+    const codes = [...edits.map(row=>row.code), ...DB.villages.filter(village=>FreshyDistricts.isNai(village.name)).map(village=>FreshyFeatures.villageCode(DB.villages,village.name))];
+    if (codes.some(code=>!code) || new Set(codes.map(code=>code.toLowerCase())).size!==codes.length) {
+      toast('รหัสหมู่บ้านต้องไม่ว่างและไม่ซ้ำ','error');return;
+    }
+    if (edits.some(row=>row.custom&&!row.district)) { toast('กรุณากรอกชื่ออำเภอใหม่','error'); return; }
+    edits.forEach(row=>dbUpdate('villages',row.id,{code:row.code,district:row.district}));
+    const saved = !authIdentity || await flushOnline();
+    toast(saved?'บันทึกหมู่บ้านและอำเภอแล้ว':'ข้อมูลหมู่บ้านยังรอส่ง',saved?'success':'info');
+    renderNav(); renderSettings();
+  });
+  $('#pageContent').querySelectorAll('.delV').forEach(b=>b.addEventListener('click',()=>{
+    const village = DB.villages.find(row=>row.id===b.dataset.id);
+    if (!village) return;
+    const key = FreshyDistricts.key(village.name);
+    if ([...DB.customers,...DB.debtors].some(row=>row.villageId===village.id||FreshyDistricts.key(row.village)===key)) {
+      toast('หมู่บ้านนี้มีรายการอยู่ แก้ไขอำเภอได้จากบรรทัดเดิม','error'); return;
+    }
+    dbRemove('villages',village.id); renderNav(); renderSettings();
+  }));
   bind('#saveEmail',async()=>{try{const provider=$('#em_prov').value;const reportTimes=FreshyFeatures.scheduleTimes($('#em_times').value);Object.assign(s.email,{enabled:$('#em_en').checked,adminEmail:$('#em_to').value.trim(),provider,fromEmail:$('#em_from').value.trim(),smtpHost:$('#em_host').value,smtpPort:$('#em_port').value,smtpUser:$('#em_user').value.trim(),reportTimes,reportsEnabled:$('#em_reports').checked,alerts:{login:$('#al_login').checked,logout:$('#al_logout').checked,addDebtor:$('#al_add').checked,undoRequest:$('#al_undo').checked,newcustomer:$('#al_new').checked,profile:$('#al_profile').checked,payment:$('#al_payment').checked,cash:$('#al_cash').checked}});s.email[['gmail','smtp'].includes(provider)?'smtpPass':'apiKey']=$('#em_key').value.trim().replace(provider==='gmail'?/\s/g:/$^/g,'');dbSave();toast(authIdentity?(await flushOnline()?'บันทึกการตั้งค่าลงฐานข้อมูลแล้ว':'ค่าตั้งค่ายังรอส่ง โปรดตรวจสถานะฐานข้อมูล'):'บันทึกในโหมดสาธิตแล้ว',authIdentity&&FreshySync.diff(remoteBase,FreshySync.shared(DB)).length?'info':'success');}catch(e){toast(e.message,'error');}});
   bind('#backupBtn',()=>{
     const all=[...document.querySelectorAll('.bk')].find(c=>c.dataset.col==='all').checked;
@@ -1586,12 +2084,11 @@ function docFooter(docNo,author=me()||{name:''}){
   return `<div class="sign-row"><div class="sign-box"><div class="line">(${esc(author.name||'........................................')})</div><div class="role">ผู้จัดทำข้อมูล</div><div class="sign-date">วันที่ .... / .... / ........</div></div><div class="sign-box"><div class="line">(........................................)</div><div class="role">พนักงานส่งน้ำ</div><div class="sign-date">วันที่ .... / .... / ........</div></div><div class="sign-box"><div class="line">(........................................)</div><div class="role">ผู้ตรวจสอบ</div><div class="sign-date">วันที่ .... / .... / ........</div></div><div class="sign-box"><div class="line">(........................................)</div><div class="role">ผู้อนุมัติ</div><div class="sign-date">วันที่ .... / .... / ........</div></div></div><div class="doc-foot"><span>เลขที่เอกสาร ${esc(docNo)} ออกโดยระบบสารสนเทศจัดการลูกหนี้</span><span>โรงน้ำดื่ม เฟรชชี่ วอเตอร์</span></div>`;
 }
 function buildDebtorReportHtml(area,filter,mode,customerId){
-  let rows=scopeRows(DB.debtors).filter(d=>d.area===area&&d.status==='unpaid'&&(!customerId||d.customerId===customerId));
-  if(area==='nai'&&filter&&filter!=='all')rows=rows.filter(d=>d.moo===filter);
-  if(area==='other'&&filter&&filter!=='all')rows=rows.filter(d=>d.village===filter);
+  let rows=scopeRows(DB.debtors).filter(d=>inDebtRegion(d,area)&&d.status==='unpaid'&&(!customerId||d.customerId===customerId));
+  if(filter&&filter!=='all')rows=rows.filter(d=>villageFilterMatches(d,area,filter));
   const groups={};rows.forEach(d=>{(groups[d.customerId]=groups[d.customerId]||[]).push(d);});
   const docNo=nextDocNo(DB.settings.docPrefix.debtor);
-  let body=docHeader('รายงานลูกหนี้ค้างชำระ '+(area==='nai'?'บ้านนาไฮ':'บ้านอื่น ๆ')+(filter&&filter!=='all'?' ('+(area==='nai'?'หมู่ที่ '+filter:filter)+')':''),docNo);
+  let body=docHeader('รายงานลูกหนี้ค้างชำระ '+regionTitle(area)+(filter&&filter!=='all'?' ('+(area==='nai'?'หมู่ที่ '+filter:filter)+')':''),docNo);
   const renderGroup=(list,title)=>{
     const customerIds=Object.keys(list);if(!customerIds.length)return '';
     let h=title?'<div class="doc-section-title">'+esc(title)+'</div>':'';
@@ -1607,7 +2104,7 @@ function buildDebtorReportHtml(area,filter,mode,customerId){
   if(mode==='split'&&area==='nai'){
     const g7={},g16={};Object.keys(groups).forEach(cid=>{const m=groups[cid][0].moo==='7'?g7:g16;m[cid]=groups[cid];});
     body+=renderGroup(g7,'หมู่ที่ 7')+renderGroup(g16,'หมู่ที่ 16');
-  }else if(mode==='split'&&area==='other'){
+  }else if(mode==='split'&&area!=='nai'){
     const byV={};Object.keys(groups).forEach(cid=>{const v=groups[cid][0].village||'อื่น ๆ';(byV[v]=byV[v]||{})[cid]=groups[cid];});
     Object.keys(byV).forEach(v=>{body+=renderGroup(byV[v],v);});
   }else body+=renderGroup(groups,'');
@@ -1621,13 +2118,13 @@ function buildDebtorInvoiceHtml(area,customerId,options={}){
 }
 function openPrintOptions(area,customerId=''){
   if(!canPrint()){toast('ไม่มีสิทธิ์ออกเอกสาร','error');return;}
-  const available=new Map();scopeRows(DB.debtors).filter(d=>d.area===area&&d.status==='unpaid').forEach(d=>available.set(d.customerId,d.customerName));
-  openModal(`<div class="modal-head"><h3><i data-lucide="printer"></i> เลือกเอกสาร A4</h3><button class="x" onclick="closeModal()"><i data-lucide="x"></i></button></div>
+  const available=new Map();scopeRows(DB.debtors).filter(d=>inDebtRegion(d,area)&&d.status==='unpaid').forEach(d=>available.set(d.customerId,d.customerName));
+  openModal(`<div class="modal-head"><h3><i data-lucide="printer"></i> เลือกเอกสาร A4 · ${esc(regionTitle(area))}</h3><button class="x" onclick="closeModal()"><i data-lucide="x"></i></button></div>
   <div class="modal-body">
     <div class="field"><label for="po_type">ชนิดเอกสาร</label><select id="po_type"><option value="report">รายงานลูกหนี้ค้างชำระ (รูปแบบเดิม)</option><option value="invoice">ใบแจ้งหนี้รายบุคคล</option></select></div>
     <div class="field"><label for="po_customer">ลูกค้า</label><select id="po_customer"><option value="">ทั้งหมด (สำหรับรายงาน)</option>${[...available].map(([id,name])=>'<option value="'+esc(id)+'"'+(id===customerId?' selected':'')+'>'+esc(name)+'</option>').join('')}</select></div>
     <div id="po_report_fields"><div class="field"><label>รูปแบบรายงาน</label><select id="po_mode"><option value="combined">พิมพ์รวม</option><option value="split">แยกตามหมู่/หมู่บ้าน</option></select></div>
-    <div class="field"><label>กรองข้อมูล</label><select id="po_filter"><option value="all">ทั้งหมด</option>${area==='nai'?'<option value="7">เฉพาะหมู่ที่ 7</option><option value="16">เฉพาะหมู่ที่ 16</option>':DB.villages.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+'</option>').join('')}</select></div></div>
+    <div class="field"><label>กรองข้อมูล</label><select id="po_filter"><option value="all">ทั้งหมด</option>${area==='nai'?'<option value="7">เฉพาะหมู่ที่ 7</option><option value="16">เฉพาะหมู่ที่ 16</option>':villageNamesFor(area).map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('')}</select></div></div>
     <div id="po_invoice_fields" hidden><div class="field"><label for="po_due">กำหนดชำระ (ถ้ามี)</label><input id="po_due" type="date"></div><div class="field"><label for="po_note">หมายเหตุในใบแจ้งหนี้</label><textarea id="po_note" maxlength="1000" rows="2" placeholder="เช่น ช่องทางติดต่อหรือรายละเอียดการชำระ"></textarea></div></div>
     <label class="perm-item"><input type="checkbox" id="po_qr" checked> แสดง QR เอกสารตรงมุมบนขวา</label><p class="help-text">ใบแจ้งหนี้ใช้ยอดค้างชำระที่มีอยู่ ข้อมูลชื่อ ที่อยู่ และเบอร์โทรโรงน้ำใช้จากการตั้งค่าสถานประกอบการ</p>
   </div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">ยกเลิก</button><button class="btn btn-primary" id="doPrint"><i data-lucide="printer"></i> พิมพ์ / บันทึก PDF</button></div>`);
@@ -1661,7 +2158,7 @@ function openEmailReport(kind){
     let r;
     if(kind==='cash')r=buildCashReportHtml(cashDateFilter);
     else if(kind&&kind.startsWith('customers-'))r=buildCustomerReportHtml(kind.split('-')[1]);
-    else r=buildDebtorReportHtml(kind==='nai'?'nai':'other','all','combined');
+    else r=buildDebtorReportHtml(isDebtRegion(kind)?kind:'other','all','combined');
     const format=$('#er_fmt').value,snapshot=format==='formal'?FreshyFeatures.documentSnapshot(r.html,r.docNo,DB.settings.business,me(),document):undefined;
     const sent=await sendAlert('report','[แจ้งนำส่งรายงาน] '+(snapshot?.title||(kind==='cash'?'รายงานลูกค้าจ่ายสด':'รายงานลูกหนี้'))+' · '+r.docNo,r.html,to,{format,snapshot});
     if(sent){closeModal();toast('ผู้ให้บริการรับรายงานแล้ว','success');}else if(status.isConnected){status.textContent=DB.sentEmails[0]?.status||'ยังไม่ส่งรายงาน กรุณาตรวจบัญชีผู้ส่งในหน้าตั้งค่าอีเมล';}
@@ -1675,32 +2172,66 @@ function openEmailReport(kind){
 /* ============================================================
    LOGIN / LOGOUT
    ============================================================ */
-$('#loginBtn').addEventListener('click',doLogin);
-$('#loginCode').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
-$('#loginCode').addEventListener('input',()=>{
-  if(DB.settings.db.mode==='supabase')return;
-  const v=$('#loginCode').value.trim(); const pv=$('#loginNamePreview'); if(!pv)return;
-  if(!v){pv.classList.add('hidden');return;}
-  const u=DB.employees.find(e=>e.code===v);
-  if(u){pv.classList.remove('hidden');pv.classList.remove('err');pv.innerHTML='<i data-lucide="user-check" style="width:14px;height:14px;vertical-align:-2px;margin-right:4px"></i>ยินดีต้อนรับ คุณ'+esc(u.name)+' · '+(u.role==='admin'?'แอดมินระบบ':'พนักงาน');renderIcons();}
-  else{pv.classList.remove('hidden');pv.classList.add('err');pv.textContent='รหัสนี้ยังไม่ตรงกับผู้ใช้ใด ๆ';}
-});
-async function doLogin(){
-  if(DB.settings.db.mode==='supabase'){const btn=$('#loginBtn');btn.disabled=true;try{await loginByCode();$('#loginPassword').value='';}catch(e){toast('เข้าสู่ระบบไม่สำเร็จ: '+e.message,'error');}finally{btn.disabled=false;}return;}
-  const code=$('#loginCode').value.trim();
-  const u=DB.employees.find(e=>e.code===code);
-  if(!u){toast('รหัสผู้ใช้งานไม่ถูกต้อง','error');return;}
-  session={empId:u.id,loginAt:new Date().toISOString()};
-  localStorage.setItem(SESSKEY,JSON.stringify(session));
-  if(DB.settings.email.alerts.login&&u.role!=='admin')sendAlert('login','[แจ้งเตือน] พนักงานล็อกอินเข้าระบบ','<p>พนักงาน <b>'+esc(u.name)+'</b> ล็อกอินเข้าระบบเมื่อ '+thDateTime(new Date().toISOString())+'</p>');
-  enterApp();
+const revealDemoCode = $('#revealDemoCode');
+function setDemoCodeVisibility(visible) {
+  $('#loginPassword').type = visible ? 'text' : 'password';
+  revealDemoCode.setAttribute('aria-label', visible ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+  revealDemoCode.innerHTML = '<i data-lucide="' + (visible ? 'eye-off' : 'eye') + '" aria-hidden="true"></i>';
+  renderIcons();
+}
+revealDemoCode.addEventListener('click', () => setDemoCodeVisibility($('#loginPassword').type === 'password'));
+$('#loginForm').addEventListener('submit', event => { event.preventDefault(); doLogin(); });
+$('#loginPassword').addEventListener('input', () => { $('#loginError').hidden = true; });
+let sessionNoticeTimer;
+function showSessionNotice(title, account) {
+  const notice = $('#sessionNotice');
+  clearTimeout(sessionNoticeTimer);
+  notice.hidden = false;
+  $('#sessionNoticeTitle').textContent = title;
+  $('#sessionNoticeName').textContent = account?.name || '';
+  sessionNoticeTimer = setTimeout(() => { notice.hidden = true; }, 1600);
+}
+async function doLogin() {
+  const button = $('#loginBtn');
+  const error = $('#loginError');
+  if (button.disabled || !boundLoginReady) return;
+  button.disabled = true;
+  error.hidden = true;
+  const passwordField = $('#loginPassword');
+  try {
+    if (!window.FRESHY_PREVIEW) {
+      if (useDeviceLogin()) await loginWithBoundAccount(passwordField.value);
+      else await loginByCode();
+    } else {
+      const user = previewLoginAccount();
+      if (!user || !(await checkPreviewPassword(passwordField.value))) {
+        previewAuthAudit('เข้าสู่ระบบไม่สำเร็จ',user);
+        throw Error('รหัสผ่านไม่ถูกต้อง');
+      }
+      session = { empId:user.id, loginAt:new Date().toISOString() };
+      localStorage.setItem(SESSKEY, JSON.stringify(session));
+      previewAuthAudit('เข้าสู่ระบบสำเร็จ',user);
+      enterApp();
+    }
+    if (!$('#appShell').classList.contains('hidden')) showSessionNotice('เข้าสู่ระบบสำเร็จ', me());
+  } catch (failure) {
+    error.textContent = failure.message;
+    error.hidden = false;
+  } finally {
+    passwordField.value = '';
+    $('#legacyPassword').value = '';
+    $('#legacyEmail').value = '';
+    setDemoCodeVisibility(false);
+    button.disabled = !boundLoginReady;
+  }
 }
 function enterApp(){
   if(!enforceOperatingHours())return;
   $('#accessHoursLock')?.classList.add('hidden');
-  const qrCustomer=new URLSearchParams(location.search).get('qr');
+  const qrCustomer=!window.FRESHY_PREVIEW&&new URLSearchParams(location.search).get('qr');
   if(qrCustomer){renderPublicQrReport(qrCustomer);return;}
-  const documentId=new URLSearchParams(location.search).get('document');if(/^[a-f0-9]{64}$/.test(documentId||'')){location.replace('/document?id='+documentId+'&access=private');return;}
+  const documentId=!window.FRESHY_PREVIEW&&new URLSearchParams(location.search).get('document');if(/^[a-f0-9]{64}$/.test(documentId||'')){location.replace('/document?id='+documentId+'&access=private');return;}
+  setDemoCodeVisibility(false);
   $('#loginScreen').classList.add('hidden');
   $('#appShell').classList.remove('hidden');
   if(authIdentity)startRealtime();
@@ -1709,26 +2240,77 @@ function enterApp(){
   const _m=DB.settings.db.mode;if(syncBlocked)setStatus('ข้อมูลรอส่ง · ต้องตรวจสอบก่อนบันทึก','err');else setStatus(_m==='supabase'?'พร้อมใช้งาน · ซิงก์เบื้องหลัง':'โหมดสาธิต','info');
   navigate(new URLSearchParams(location.search).has('approval')&&isAdmin()?'approvals':'dashboard');
 }
-$('#logoutBtn').addEventListener('click',()=>{lockRecovery();
-  openModal(`<div class="modal-head"><h3><i data-lucide="log-out"></i> ยืนยันออกจากระบบ</h3><button class="x" onclick="closeModal()"><i data-lucide="x"></i></button></div>
-  <div class="modal-body"><p>หากออกจากระบบแล้ว ระบบจะส่งอีเมลแจ้งเตือนไปหาแอดมิน และคุณจะต้องกรอกรหัสผู้ใช้งานอีกครั้งเพื่อเข้าใช้งาน ข้อมูลทั้งหมดที่บันทึกไว้จะยังคงอยู่ในระบบ</p></div>
-  <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">ยกเลิก</button><button class="btn btn-danger" id="confirmLogout"><i data-lucide="log-out"></i> ยืนยันออกจากระบบ</button></div>`);
-  $('#confirmLogout').addEventListener('click',async()=>{
-    if(authIdentity){const pending=FreshySync.diff(remoteBase||{},FreshySync.shared(DB));if(pending.length&&!(await flushOnline())){toast('ยังมีข้อมูลรอส่ง กรุณาจัดการก่อนออกจากระบบ','error');return;}}
-    if(authIdentity&&paymentQueue().some(c=>!c.failed)){toast('ยังมีรายการรับชำระรอยืนยัน กรุณารอการตรวจสอบก่อนออกจากระบบ','error');return;}
-    const u=me();
-    if(DB.settings.email.alerts.logout&&u&&u.role!=='admin')await sendAlert('logout','[แจ้งเตือน] พนักงานออกจากระบบ','<p>พนักงาน <b>'+esc(u.name)+'</b> ออกจากระบบเมื่อ '+thDateTime(new Date().toISOString())+'</p>');
-    if(authIdentity){await flushOnline();if(realtimeChannel){try{await authFor(supaCfg()).removeChannel(realtimeChannel);}catch(e){}realtimeChannel=null;}await authFor(supaCfg()).auth.signOut();authIdentity=null;remoteBase=null;remoteRecorders=[];syncBlocked=false;}
-    if(adminScheduleTimer)clearInterval(adminScheduleTimer);adminScheduleTimer=null;notificationHistory=[];syncIssues=[];session=null;localStorage.removeItem(SESSKEY);
-    closeModal();$('#appShell').classList.add('hidden');$('#loginScreen').classList.remove('hidden');$('#loginCode').value='';
-    toast('ออกจากระบบแล้ว','success');
-  });
+$('#logoutBtn').addEventListener('click', async () => {
+  const button = $('#logoutBtn');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    if (authIdentity) {
+      const pending = FreshySync.diff(remoteBase || {}, FreshySync.shared(DB));
+      if (pending.length && !(await flushOnline())) throw Error('ยังมีข้อมูลรอส่ง กรุณาจัดการก่อนออกจากระบบ');
+      if (paymentQueue().some(command => !command.failed)) throw Error('ยังมีรายการรับชำระรอยืนยัน กรุณารอก่อนออกจากระบบ');
+    }
+    const user = me();
+    if (DB.settings.email.alerts.logout && user && user.role !== 'admin') {
+      await sendAlert('logout','[แจ้งเตือน] พนักงานออกจากระบบ','<p>พนักงาน <b>'+esc(user.name)+'</b> ออกจากระบบ</p>');
+    }
+    lockRecovery();
+    if (authIdentity) {
+      const client = authFor(supaCfg());
+      await flushOnline();
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+      if (realtimeChannel) {
+        try { await client.removeChannel(realtimeChannel); } catch {}
+        realtimeChannel = null;
+      }
+      authIdentity = null; remoteBase = null; remoteRecorders = []; syncBlocked = false;
+    }
+    previewAuthAudit('ออกจากระบบ',user);
+    clearInterval(adminScheduleTimer);
+    adminScheduleTimer = null; notificationHistory = []; syncIssues = []; session = null;
+    localStorage.removeItem(SESSKEY);
+    $('#toastWrap').replaceChildren();
+    closeModal();
+    setSidebarOpen(false);
+    $('#appShell').classList.add('hidden');
+    $('#loginScreen').classList.remove('hidden');
+    $('#loginError').hidden = true;
+    $('#loginPassword').value = '';
+    configureLogin();
+    setDemoCodeVisibility(false);
+    showSessionNotice('ออกจากระบบแล้ว', user);
+  } catch (failure) {
+    toast(failure.message,'error');
+  } finally {
+    button.disabled = false;
+  }
 });
-$('#menuToggle').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
+const mobileNavigation = matchMedia('(max-width: 900px)');
+const menuToggle = $('#menuToggle');
+const sidebar = $('#sidebar');
+function setSidebarOpen(open, restoreFocus = false) {
+  sidebar.classList.toggle('open', open);
+  sidebar.inert = mobileNavigation.matches && !open;
+  menuToggle.setAttribute('aria-expanded', String(open));
+  if (open) sidebar.querySelector('[aria-current="page"]')?.focus();
+  if (restoreFocus) menuToggle.focus();
+}
+setSidebarOpen(false);
+mobileNavigation.addEventListener('change', () => setSidebarOpen(false));
+menuToggle.addEventListener('click', () => {
+  const isOpen = sidebar.classList.contains('open');
+  setSidebarOpen(!isOpen, isOpen);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && sidebar.classList.contains('open') && !modalIsOpen()) {
+    setSidebarOpen(false, true);
+  }
+});
 $('#accessHoursRetry')?.addEventListener('click',async()=>{const b=$('#accessHoursRetry');b.disabled=true;try{await verifyOperatingAccess();}finally{b.disabled=false;}});
 $('#accessHoursSwitch')?.addEventListener('click',()=>switchOperatingAccount().catch(e=>toast(e.message,'error')));
 const mobileNavScrim=$('#mobileNavScrim');
-if(mobileNavScrim)mobileNavScrim.addEventListener('click',()=>$('#sidebar').classList.remove('open'));
+if(mobileNavScrim)mobileNavScrim.addEventListener('click', () => setSidebarOpen(false, true));
 
 /* ============================================================
    REAL TIME SYNC (broadcast ทันที, polling สำรองทุก 15 วินาที)
@@ -1751,16 +2333,23 @@ setInterval(()=>{if(authIdentity&&document.visibilityState==='visible')supabaseF
    ============================================================ */
 dbLoad();
 /* ---------- ธีม (สว่าง/มืด/ตามระบบ) + สถานะการเชื่อมต่อ ---------- */
-const THEMEKEY='freshy_theme';
-function applyTheme(){
-  let pref=localStorage.getItem(THEMEKEY)||'auto';
-  let t=pref==='auto'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):pref;
-  document.documentElement.setAttribute('data-theme',t);
-  const btn=$('#themeToggle');if(btn){btn.innerHTML='<i data-lucide="'+(t==='dark'?'sun':'moon')+'"></i><span id="themeLabel" style="font-size:11px;margin-left:2px">'+(pref==='auto'?'อัตโนมัติ':t==='dark'?'มืด':'สว่าง')+'</span>';renderIcons();}
+const THEMEKEY = 'freshy_theme';
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+const themeControls = document.querySelectorAll('[data-theme-choice]');
+function applyTheme() {
+  const saved = localStorage.getItem(THEMEKEY);
+  const preference = saved === 'light' || saved === 'dark' ? saved : 'auto';
+  const theme = preference === 'auto' ? (systemTheme.matches ? 'dark' : 'light') : preference;
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0d1629' : '#edf5ff';
+  themeControls.forEach(control => { control.value = preference; });
 }
-function cycleTheme(){localStorage.setItem(THEMEKEY,document.documentElement.dataset.theme==='dark'?'light':'dark');applyTheme();}
+themeControls.forEach(control => control.addEventListener('change', () => {
+  localStorage.setItem(THEMEKEY, control.value);
+  applyTheme();
+}));
 applyTheme();
-if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
+systemTheme.addEventListener('change', applyTheme);
 function setStatus(text,cls){const el=$('#modeTag');if(!el)return;el.className='status-tag '+(cls||'info');const t=$('#modeTagText');if(t)t.textContent=text;}
 window.addEventListener('online',()=>{if(authIdentity)supabaseFetch();else setStatus(DB.settings.db.mode==='supabase'?'ออนไลน์ · กรุณาเข้าสู่ระบบ':'โหมดสาธิต','info');});
 window.addEventListener('offline',()=>{safeCache();setStatus('ออฟไลน์ · เก็บรายการในเครื่องและส่งเมื่อเชื่อมต่อ','warn');});
@@ -1769,12 +2358,11 @@ window.addEventListener('pagehide',()=>{if(authIdentity)safeCache();});
 if(!navigator.onLine)setStatus('ไม่มีการเชื่อมต่ออินเทอร์เน็ต','err');
 if(DB.settings.db.mode==='supabase')setStatus('ออนไลน์ · กรุณาเข้าสู่ระบบ','info');
 const notificationsBtn=$('#notificationsBtn');if(notificationsBtn)notificationsBtn.addEventListener('click',showNotifications);
-const tbtn=$('#themeToggle');if(tbtn)tbtn.addEventListener('click',cycleTheme);
 const syncBadge=$('#modeTag');if(syncBadge){syncBadge.title='แตะเพื่อซิงก์ฐานข้อมูล';syncBadge.style.cursor='pointer';syncBadge.addEventListener('click',()=>{if(!authIdentity){toast('กรุณาเข้าสู่ระบบออนไลน์ก่อน','error');return;}setStatus('กำลังซิงก์ฐานข้อมูล','warn');supabaseFetch().then(ok=>toast(ok?'อัปเดตข้อมูลจากฐานจริงแล้ว':'ฐานข้อมูลยังไม่ตอบสนอง',ok?'success':'error'));});}
 /* กด Enter บนหน้าลูกหนี้ = เปิดฟอร์มเพิ่มรายการลูกหนี้ทันที (หลังบันทึกเสร็จ กด Enter อีกครั้ง = เพิ่มรายต่อไป) */
 document.addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;
-  if(currentPage!=='debtorsNai'&&currentPage!=='debtorsOther')return;
+  if(!DEBT_REGIONS[currentPage])return;
   if(modalIsOpen())return;
   const t=e.target;
   if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'||t.tagName==='BUTTON'))return;
@@ -1783,19 +2371,27 @@ document.addEventListener('keydown',e=>{
   if(b)b.click();
 });
 // Approval links identify the request; only an authenticated admin can decide in the approvals page.
-const _qr=new URLSearchParams(location.search).get('qr');
+const _qr=!window.FRESHY_PREVIEW&&new URLSearchParams(location.search).get('qr');
 if(_qr){openPublicQrReport(_qr);return;}
 try{session=JSON.parse(localStorage.getItem(SESSKEY));}catch(e){session=null;}
-if(window.FRESHY_PREVIEW)session={empId:'emp_admin',loginAt:new Date().toISOString()};
-if(DB.settings.db.mode==='supabase'){session=null;configureLogin();resumeOnline();}else{configureLogin();if(session&&DB.employees.find(e=>e.id===session.empId))enterApp();}
+
+if (DB.settings.db.mode === 'supabase') {
+  session = null;
+  configureLogin();
+  resumeOnline();
+} else {
+  if (window.FRESHY_PREVIEW && session && session.empId !== previewLoginAccount()?.id) {
+    session = null;
+    localStorage.removeItem(SESSKEY);
+  }
+  configureLogin();
+  if (session && me()) enterApp();
+}
 renderIcons();
 lastDataHash=dataHash();
-bindCodeLogin();
-
-
-$('#loginPassword').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
 $('#connectSave').onclick=()=>{
- const url=$('#connectUrl').value.trim().replace(/\/$/,''),key=$('#connectKey').value.trim(),adminEmail=$('#connectAdmin').value.trim();
+ if(window.FRESHY_PREVIEW)return;
+  const url=$('#connectUrl').value.trim().replace(/\/$/,''),key=$('#connectKey').value.trim(),adminEmail=$('#connectAdmin').value.trim();
  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!key){toast('กรอก Project URL และ Publishable/Anon Key ให้ครบ','error');return;}
  if(key.startsWith('sb_secret_')){toast('ห้ามใส่ Secret หรือ Service Role Key ในหน้าเว็บ','error');return;}
  try{const part=key.split('.')[1];if(part&&JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/'))).role==='service_role'){toast('ห้ามใช้ Service Role Key','error');return;}}catch(e){}
@@ -1812,4 +2408,3 @@ $('#useDemo').onclick=async()=>{if(!confirm('เปิดโหมดสาธ�
 // expose for inline onclick handlers
 window.closeModal=closeModal;
 })();
-

@@ -524,31 +524,64 @@ table.tbl tr:hover td{background:#fafbfd}
 
 </style>
 <link rel="stylesheet" href="ui.css?v=8.0.0"><link rel="stylesheet" href="modern.css?v=8.9.0">
-<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"></head>
+<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"><link rel="stylesheet" href="acc-theme.css?v=1"></head>
 <body>
 
 <!-- ============ LOGIN SCREEN ============ -->
-<div id="loginScreen">
-  <div class="login-deco"><span></span><span></span><span></span><span></span><span></span></div>
+<main id="loginScreen" aria-labelledby="loginTitle">
+  <div class="login-water" aria-hidden="true">
+    <span class="water-current water-current-upper"></span><span class="water-current water-current-lower"></span>
+    <span class="glass-drop glass-drop-left"></span><span class="glass-drop glass-drop-right"></span>
+    <span class="glass-drop glass-drop-small"></span>
+  </div>
+  <div class="theme-picker login-theme">
+      <i data-lucide="sun" class="theme-sun" aria-hidden="true"></i>
+      <i data-lucide="moon" class="theme-moon" aria-hidden="true"></i>
+      <select data-theme-choice aria-label="โหมดสี">
+        <option value="auto">ตามอุปกรณ์</option>
+        <option value="light">โหมดสว่าง</option>
+        <option value="dark">โหมดมืด</option>
+      </select>
+      <i data-lucide="chevron-down" class="theme-chevron" aria-hidden="true"></i>
+    </div>
   <div class="login-card">
     <div class="login-logo"><img src="/brand-icon.png" alt="โรงน้ำดื่มเฟรชชี่ วอเตอร์" width="64" height="64"></div>
-    <h1 class="display-font">ระบบจัดการลูกหนี้<br><span class="login-brand-name">เฟรชชี่ วอเตอร์</span></h1>
+    <p class="login-brand-name">FRESHY ACC</p>
+    <h1 id="loginTitle" class="display-font">เข้าสู่ระบบจัดการลูกหนี้</h1>
     <p class="sub">โรงน้ำดื่ม เฟรชชี่ วอเตอร์</p>
-    <div class="field" id="demoLoginField">
-      <label>รหัสสาธิต</label>
-      <div style="position:relative">
-        <i data-lucide="user" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--muted)"></i>
-        <input type="password" id="loginCode" placeholder="กรอกรหัสผู้ใช้งาน" autocomplete="off" style="padding-left:38px">
+    <form id="loginForm">
+      <div id="deviceLoginFields">
+      <div class="field">
+        <label for="loginAccountName">ชื่อผู้ใช้</label>
+        <div class="login-input"><i data-lucide="user-round" aria-hidden="true"></i><input id="loginAccountName" readonly placeholder="กำลังตรวจสอบบัญชี" aria-describedby="loginAccountStatus"></div>
+        <p id="loginAccountStatus" class="login-account-status" role="status"></p>
       </div>
-      <div id="loginNamePreview" class="login-preview hidden"></div>
-    </div>
-    <div id="onlineLogin" class="hidden"><div class="field"><label>รหัสพนักงาน</label><input id="loginEmployeeCode" autocomplete="username" placeholder="เช่น 7716"></div><p id="loginEmailHint" class="login-email-hint">กรอกรหัสพนักงาน ระบบจะเลือกบัญชีให้</p><details class="login-email-alternative"><summary>ใช้อีเมลแทนรหัสพนักงาน</summary><div class="field"><label>อีเมลบัญชี</label><input id="loginEmail" type="email" autocomplete="username"></div></details><div class="field"><label>รหัสผ่าน</label><input id="loginPassword" type="password" autocomplete="current-password"></div></div>
-    <p id="loginPreviewNote" style="font-size:14px;margin-bottom:14px;color:var(--muted)"></p>
-    <button class="btn btn-primary btn-block" id="loginBtn"><i data-lucide="log-in"></i> เข้าสู่ระบบ</button>
+      <div class="field">
+        <label for="loginPassword">รหัสผ่าน</label>
+        <div class="login-input">
+          <i data-lucide="lock-keyhole" aria-hidden="true"></i>
+          <input id="loginPassword" type="password" placeholder="กรอกรหัสผ่าน" autocomplete="current-password" required>
+          <button type="button" id="revealDemoCode" aria-label="แสดงรหัสผ่าน"><i data-lucide="eye" aria-hidden="true"></i></button>
+        </div>
+      </div>
+      </div>
+    <div id="onlineLogin" hidden class="login-legacy-fields"><div class="field"><label for="legacyEmployeeCode">รหัสพนักงาน</label><input id="legacyEmployeeCode" autocomplete="username" placeholder="เช่น 7716"></div><p id="legacyEmailHint" class="login-email-hint">กรอกรหัสพนักงาน ระบบจะเลือกบัญชีให้</p><details class="login-email-alternative"><summary>ใช้อีเมลแทนรหัสพนักงาน</summary><div class="field"><label for="legacyEmail">อีเมลบัญชี</label><input id="legacyEmail" type="email" autocomplete="username"></div></details><div class="field"><label for="legacyPassword">รหัสผ่าน</label><input id="legacyPassword" type="password" autocomplete="current-password"></div></div>
+      <p id="loginError" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block" id="loginBtn"><i data-lucide="log-in"></i> เข้าสู่ระบบ</button>
+    </form>
+    <details id="loginPrivacy" class="login-privacy">
+      <summary>การใช้ข้อมูลเมื่อเข้าสู่ระบบ</summary>
+      <div id="loginPrivacyPreview">
+        <p>เว็บตัวอย่างใช้ชื่อและบทบาทบัญชีจำลองเพื่อทดลองเข้าสู่ระบบ ระบบตรวจรหัสผ่านในเบราว์เซอร์และไม่บันทึกรหัสผ่านที่กรอก</p>
+        <p>เบราว์เซอร์เก็บสถานะการเข้าสู่ระบบจนออกจากระบบ และเก็บเวลา รหัสอ้างอิงบัญชี และผลการเข้า–ออกระบบในประวัติสำหรับผู้ดูแล รายการทดสอบที่เก่ากว่า 30 วันจะถูกล้างเมื่อเปิดเว็บครั้งถัดไป</p>
+        <p>ล้างข้อมูลตัวอย่างได้จากการตั้งค่าเบราว์เซอร์ หากมีคำถามเกี่ยวกับข้อมูล ติดต่อ <a href="mailto:contact@freshywater.in.th">contact@freshywater.in.th</a></p>
+      </div>
+      <a id="loginPrivacyPolicy" hidden>อ่านประกาศคุ้มครองข้อมูลสำหรับพนักงาน</a>
+    </details>
     <details class="connection-setup" id="connectionSetup"><summary>ตั้งค่าฐานข้อมูลครั้งแรก</summary><div class="field"><label>Supabase Project URL</label><input id="connectUrl" placeholder="https://xxx.supabase.co"></div><div class="field"><label>Publishable / Anon Key</label><input id="connectKey" autocomplete="off"></div><div class="field"><label>อีเมลผู้ดูแลระบบจริง</label><input id="connectAdmin" type="email"></div><p style="font-size:14px;margin-bottom:12px">สร้างบัญชีแอดมินใน Supabase Authentication → Users ก่อน แล้วดาวน์โหลด SQL ไปรันใน SQL Editor ครั้งเดียว</p><button id="downloadSql" class="btn btn-ghost">ดาวน์โหลด SQL</button><button id="connectSave" class="btn btn-primary">บันทึกการเชื่อมต่อ</button><button id="useDemo" class="btn btn-ghost">ทดลองโหมดสาธิต</button></details>
-    <div class="login-foot">© โรงน้ำดื่ม เฟรชชี่ วอเตอร์ · ระบบจัดการลูกหนี้และรายงานการส่งน้ำ</div>
+    <p class="login-foot" id="loginPreviewNote"></p>
   </div>
-</div>
+</main>
 
 <!-- ============ APP SHELL ============ -->
 <div id="appShell" class="hidden">
@@ -557,7 +590,19 @@ table.tbl tr:hover td{background:#fafbfd}
       <div class="logo"><img src="/brand-icon.png" alt="เฟรชชี่ วอเตอร์" width="42" height="42"></div>
       <div class="name">เฟรชชี่ วอเตอร์<small>ระบบจัดการลูกหนี้</small></div>
     </div>
-    <nav class="nav" id="navMenu"></nav>
+    <div class="preview-sidebar-tools"><button type="button" class="notification-button" id="notificationsBtn" aria-label="การแจ้งเตือน"><i data-lucide="bell"></i></button>
+<div class="theme-picker sidebar-theme">
+      <i data-lucide="sun" class="theme-sun" aria-hidden="true"></i>
+      <i data-lucide="moon" class="theme-moon" aria-hidden="true"></i>
+      <select data-theme-choice aria-label="โหมดสี">
+        <option value="auto">ตามอุปกรณ์</option>
+        <option value="light">โหมดสว่าง</option>
+        <option value="dark">โหมดมืด</option>
+      </select>
+      <i data-lucide="chevron-down" class="theme-chevron" aria-hidden="true"></i>
+    </div>
+      <button class="btn btn-ghost pending-btn" onclick="resolvePending()">ข้อมูลรอส่ง</button><span class="status-tag info" id="modeTag"><i data-lucide="database"></i> <span id="modeTagText">โหมดสาธิต</span></span></div>
+    <nav class="nav" id="navMenu" aria-label="เมนูหลักด้านซ้าย"></nav>
     <div class="sidebar-foot">
       <div class="user-chip">
         <div class="avatar" id="userAvatar">A</div>
@@ -566,17 +611,12 @@ table.tbl tr:hover td{background:#fafbfd}
       <button class="btn btn-ghost btn-sm btn-block" id="logoutBtn" style="color:#cdd7e5;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12)"><i data-lucide="log-out"></i> ออกจากระบบ</button>
     </div>
   </aside>
-  <button class="mobile-nav-scrim" id="mobileNavScrim" aria-label="ปิดเมนู"></button>
+  <button class="mobile-nav-scrim" id="mobileNavScrim" aria-label="ปิดเมนู" tabindex="-1"></button>
   <div class="main">
     <div class="marquee"><span>โรงน้ำดื่ม เฟรชชี่ วอเตอร์ · ทดสอบระบบจัดการลูกหนี้เวอร์ชัน v.1.0 ประจำเดือนกันยายน พุทธศักราช 2569 · ข้อมูลอัปเดตลูกหนี้แบบเรียลไทม์ · ปกป้องข้อมูลส่วนบุคคลตามกฎหมาย &nbsp;✦&nbsp; โรงน้ำดื่ม เฟรชชี่ วอเตอร์ · ทดสอบระบบจัดการลูกหนี้เวอร์ชัน v.1.0 ประจำเดือนกันยายน พุทธศักราช 2569 · ข้อมูลอัปเดตลูกหนี้แบบเรียลไทม์ · ปกป้องข้อมูลส่วนบุคคลตามกฎหมาย &nbsp;✦&nbsp;</span></div>
     <header class="topbar">
-      <button class="menu-toggle" id="menuToggle"><i data-lucide="menu"></i></button>
+      <button class="menu-toggle" id="menuToggle" aria-label="เปิดเมนูด้านข้าง" aria-controls="sidebar" aria-expanded="false"><i data-lucide="menu"></i></button>
       <div class="page-title" id="pageTitle"><i data-lucide="layout-dashboard"></i> ภาพรวมระบบ</div>
-      <div class="spacer"></div>
-      <button type="button" class="notification-button" id="notificationsBtn" aria-label="การแจ้งเตือน"><i data-lucide="bell"></i></button>
-<button class="btn btn-ghost btn-sm" id="themeToggle" title="เปลี่ยนธีม"><i data-lucide="moon"></i><span id="themeLabel" style="font-size:11px;margin-left:2px">สว่าง</span></button>
-      <button class="btn btn-ghost pending-btn" onclick="resolvePending()">ข้อมูลรอส่ง</button><span class="status-tag info" id="modeTag"><i data-lucide="database"></i> <span id="modeTagText">โหมดสาธิต</span></span>
-      <div class="rt-dot"><span class="dot"></span><span id="rtText">อัปเดตแบบเรียลไทม์</span></div>
     </header>
     <main class="content" id="pageContent"></main>
   </div>
@@ -589,6 +629,12 @@ table.tbl tr:hover td{background:#fafbfd}
 
 <!-- ============ TOAST ============ -->
 <div id="toastWrap"></div>
+<div id="sessionNotice" class="session-notice" hidden>
+  <div class="session-notice-card">
+    <div class="session-notice-art" aria-hidden="true"><span><i data-lucide="badge-check"></i></span></div>
+    <div class="session-notice-copy" role="status" aria-live="polite"><strong id="sessionNoticeTitle"></strong><span id="sessionNoticeName"></span></div>
+  </div>
+</div>
 
 <!-- ============ PRIVACY OVERLAY ============ -->
 <div id="privacyOverlay" class="hidden">
@@ -607,8 +653,6 @@ table.tbl tr:hover td{background:#fafbfd}
 <script src="deploy-config.js"></script>
 <script src="database-config.js?v=8.5.0"></script>
 <script src="sync.js?v=8.4.0"></script>
-<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=8.15.2"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=8.4.0"></script><script src="daily-debts.js?v=8.8.0"></script><script src="app.js?v=8.15.2-invoice-consistency"></script>
+<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=8.15.2"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=acc-glass-2"></script><script src="daily-debts.js?v=8.8.0"></script><script src="districts.js?v=1"></script><script src="app.js?v=acc-glass-4"></script>
 </body>
 </html>
-
-

@@ -1,5 +1,7 @@
 // Server-only account setup. Supabase injects its privileged key; never return it.
 const attempts=new Map();
+const villageKey=value=>String(value||'').normalize('NFC').replace(/[\s\-–]/g,'').replace(/^บ้าน/,'');
+const normalizedDistrict=value=>String(value||'').normalize('NFC').trim().replace(/^(?:อำเภอ\s*|อ\.\s*)/,'').replace(/\s+/g,' ').trim();
 export async function handler(req,env,net=fetch){
  const headers={'Content-Type':'application/json','Cache-Control':'no-store'};
  const reply=(status,body)=>new Response(JSON.stringify(body),{status,headers});
@@ -29,6 +31,10 @@ export async function handler(req,env,net=fetch){
   if(!p.actor||!p.data)return reply(403,{ok:false,error:'ไม่พบสิทธิ์ผู้ใช้'});
   if(body.action==='village'){
    const name=typeof body.name==='string'?body.name.trim():'';
+   const isNai=/^นาไฮ(?:หมู่(?:ที่)?[0-9๐-๙]+)?$/.test(villageKey(name));
+   const requestedDistrict=normalizedDistrict(body.district);
+   if((body.district!=null&&typeof body.district!=='string')||requestedDistrict.length>80||/[\u0000-\u001f\u007f<>]/u.test(requestedDistrict))return reply(400,{ok:false,error:'ชื่ออำเภอไม่ถูกต้อง'});
+   const district=isNai?'เกษตรสมบูรณ์':requestedDistrict;
    if(!name||name.length>160)return reply(400,{ok:false,error:'ชื่อหมู่บ้านไม่ถูกต้อง'});
    const pages=p.actor.permissions?.pages||{};
    if(p.actor.role!=='admin'&&!['debtorsNai','debtorsOther','customersNai','customersOther','cashsales'].some(k=>pages[k]))return reply(403,{ok:false,error:'ไม่มีสิทธิ์เพิ่มข้อมูล'});
@@ -37,10 +43,13 @@ export async function handler(req,env,net=fetch){
     if(String(settingsRows[0]?.value?._resetRevision||'')!==String(p.data.settings?._resetRevision||''))return reply(409,{ok:false,error:'แอดมินล้างข้อมูลแล้ว กรุณาโหลดข้อมูลใหม่'});
     const rows=await call('/rest/v1/freshy_store?select=key,value,updated_at&key=eq.villages',null,true,'GET'),row=rows[0];
     if(!row){try{await call('/rest/v1/freshy_store',{key:'villages',value:[]},true);}catch(e){if(e.status!==409)throw e;}continue;}
-    const list=row.value||[],old=list.find(v=>v.name?.trim()===name);
-    if(old?.code)return reply(200,{ok:true,village:old});
+    const list=row.value||[],old=list.find(v=>villageKey(v.name)===villageKey(name));
+    const savedDistrict=normalizedDistrict(old?.district);
+    if(!isNai&&savedDistrict&&district&&district!==savedDistrict)return reply(409,{ok:false,error:'หมู่บ้านนี้ถูกจัดเขตอำเภอแล้ว กรุณาตรวจสอบหรือให้ผู้ดูแลแก้ไขในหน้าตั้งค่า'});
+    const districtToSave=isNai?district:savedDistrict||district;
+    if(old?.code&&(!districtToSave||old.district===districtToSave))return reply(200,{ok:true,village:old});
     let code=1;const used=new Set(list.map(v=>v.code));while(used.has('V'+String(code).padStart(3,'0')))code++;
-    const village={...(old||{id:crypto.randomUUID(),name,createdBy:p.actor.id}),code:'V'+String(code).padStart(3,'0')};
+    const village={...(old||{id:crypto.randomUUID(),name,createdBy:p.actor.id}),code:old?.code||'V'+String(code).padStart(3,'0'),...(districtToSave?{district:districtToSave}:{})};
     const next=old?list.map(v=>v.id===old.id?village:v):[...list,village];
     const r=await net(url+'/rest/v1/freshy_store?key=eq.villages&updated_at=eq.'+encodeURIComponent(row.updated_at),{method:'PATCH',headers:{apikey:secret,Authorization:'Bearer '+secret,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({value:next,updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(16000)});
     const updated=await r.json();if(!r.ok)throw Error('บันทึกหมู่บ้านไม่สำเร็จ');if(updated.length)return reply(200,{ok:true,village});
