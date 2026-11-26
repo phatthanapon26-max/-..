@@ -1124,7 +1124,7 @@ function bindDistrictField(id, villageInput, hint) {
       mapsLink.hidden = !name || !!district;
       if (!mapsLink.hidden) mapsLink.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' จังหวัดชัยภูมิ');
     }
-    if (message) message.textContent = district ? 'พบอำเภอจากทะเบียนหมู่บ้าน' : name ? 'ยังไม่พบอำเภอ กรุณาเลือกหรือเพิ่มชื่อเอง' : '';
+    if (message) message.textContent = district ? 'พบอำเภอจากทะเบียนหมู่บ้าน' : !name ? '' : authIdentity && !isAdmin() ? 'ถ้าระบบยังยืนยันอำเภอไม่ได้ รายการจะอยู่ในหน้ารอระบุอำเภอ' : 'ยังไม่พบอำเภอ กรุณาเลือกหรือเพิ่มชื่อเอง';
   }
   field.addEventListener('change', () => {
     custom.hidden = field.value !== '__new';
@@ -1385,7 +1385,7 @@ function openAddDebtor(region){
     if(jugs+packs===0){toast('กรุณาระบุจำนวนถังหรือแพ็ค','error');return;}
     if(!areaI.value.trim()||!/^\d{4}-\d{2}-\d{2}$/.test($('#f_date').value)){toast('กรุณาระบุหมู่บ้านและวันที่ค้าง','error');return;}
     const district = area==='nai' ? KASET : districtValue('f_district');
-    if (!district) { toast('กรุณาเลือกหรือกรอกอำเภอ','error'); $('#f_district').focus(); return; }
+    if (!district && (!authIdentity || isAdmin())) { toast('กรุณาเลือกหรือกรอกอำเภอ','error'); $('#f_district').focus(); return; }
     if (area==='other' && FreshyDistricts.isNai(villageName())) { toast('กรุณาบันทึกบ้านนาไฮในหน้าลูกหนี้บ้านนาไฮ','error'); return; }
     if (area==='nai' && !['7','16'].includes(areaI.value.trim())) { toast('กรุณาเลือกหมู่ที่ 7 หรือ 16','error'); return; }
     const saveBtn=$('#saveDebtor');saveBtn.disabled=true;let villageRecord;try{villageRecord=await ensureVillage(villageName(),district);}catch(e){saveBtn.disabled=false;toast(e.message,'error');return;}
@@ -1402,14 +1402,14 @@ function openAddDebtor(region){
     audit('เพิ่มลูกหนี้',c.name+' ค้าง '+fmtN(d.total)+' บาท');
     if(DB.settings.email.alerts.addDebtor)sendAlert('addDebtor','[แจ้งเตือน] พนักงานเพิ่มรายการลูกหนี้',
       `<p>พนักงาน <b>${esc(me().name)}</b> เพิ่มรายการลูกหนี้</p><ul><li>ชื่อลูกหนี้: ${esc(c.name)} (${esc(c.code)})</li><li>หมู่บ้าน/หมู่ที่: ${esc(area==='nai'?'บ้านนาไฮ หมู่ที่ '+moo:village)}</li><li>วันที่ค้าง: ${thDate(d.debtDate)}</li><li>จำนวนถังค้าง: ${jugs} ถัง</li><li>จำนวนแพ็คค้าง: ${packs} แพ็ค</li><li>เงินค้างน้ำแพ็ค: ${fmtN(pa)} บาท</li><li>ยอดค้างรวม: ${fmtN(d.total)} บาท</li></ul>`);
-    const ok=authIdentity?await flushOnline():true,confirmed=!authIdentity||remoteBase?.debtors?.some(row=>row.id===d.id);closeModal();renderPage();if(!ok||!confirmed){toast(syncIssues.some(item=>item.change.id===d.id||item.change.id===c.id)?'เก็บรายการไว้ให้ตรวจสอบแล้ว · เปิดข้อมูลรอส่งเพื่อดูรายละเอียด':'เก็บรายการไว้ในเครื่องแล้ว · ระบบจะส่งต่อเมื่อเชื่อมต่อได้','info');return;}const actualDistrict = districtOf(villageRecord.name) || district;
+    const ok=authIdentity?await flushOnline():true,confirmed=!authIdentity||remoteBase?.debtors?.some(row=>row.id===d.id);closeModal();renderPage();if(!ok||!confirmed){toast(syncIssues.some(item=>item.change.id===d.id||item.change.id===c.id)?'เก็บรายการไว้ให้ตรวจสอบแล้ว · เปิดข้อมูลรอส่งเพื่อดูรายละเอียด':'เก็บรายการไว้ในเครื่องแล้ว · ระบบจะส่งต่อเมื่อเชื่อมต่อได้','info');return;}const actualDistrict = area==='nai' ? KASET : districtOf(villageRecord.name);
     if (!inDebtRegion(d,region)) {
       const target = actualDistrict===KASET ? 'debtorsOther' : actualDistrict===PHU ? 'debtorsPhu' : 'debtorsDistricts';
       extraDebtDistrict = target==='debtorsDistricts' ? actualDistrict : extraDebtDistrict;
       debtorSearch = ''; debtorFilter[DEBT_REGIONS[target]] = 'all'; debtorPage[DEBT_REGIONS[target]] = 0;
       navigate(target);
     }
-    toast('บันทึกลูกหนี้แล้ว · ' + (area==='nai'?'บ้านนาไฮ':'เขต'+actualDistrict),'success');
+    toast('บันทึกลูกหนี้แล้ว · ' + (area==='nai' ? 'บ้านนาไฮ' : actualDistrict ? 'เขต'+actualDistrict : 'รอระบุอำเภอ'),'success');
     $('#addDebtorBtn')?.focus();
   });
 }
@@ -1626,7 +1626,7 @@ function openAddCustomer(area){
     const name=$('#c_name').value.trim(); if(!name){toast('กรุณากรอกชื่อลูกค้า','error');return;}
     const villageName = area==='other' ? $('#c_village').value.trim() : '';
     const district = area==='other' ? districtValue('c_district') : KASET;
-    if (area==='other' && (!villageName || !district || FreshyDistricts.isNai(villageName))) {
+    if (area==='other' && (!villageName || FreshyDistricts.isNai(villageName) || (!district && (!authIdentity || isAdmin())))) {
       toast('กรุณาระบุหมู่บ้านและอำเภอ หรือใช้หน้าบ้านนาไฮสำหรับลูกค้าบ้านนาไฮ','error'); return;
     }
     const saveButton=$('#saveCust');saveButton.disabled=true;let code,village;
@@ -1634,7 +1634,7 @@ function openAddCustomer(area){
     dbAdd('customers',{code,name,area,
       moo:area==='nai'?$('#c_moo').value:'',village:village?.name||'',...(village?{villageId:village.id,villageCode:village.code}:{}),address:$('#c_addr').value.trim(),phone:$('#c_phone').value.trim(),
       createdAt:todayStr(),createdBy:me().id,managedBy:me().id,responsibleBy:me().id});
-    audit('เพิ่มลูกค้า',name);closeModal();toast('เพิ่มลูกค้าแล้ว','success');renderPage();
+    audit('เพิ่มลูกค้า',name);closeModal();toast(area==='other' && !districtOf(village?.name) ? 'เพิ่มลูกค้าแล้ว · รอระบุอำเภอ' : 'เพิ่มลูกค้าแล้ว','success');renderPage();
   });
 }
 
