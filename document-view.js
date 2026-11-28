@@ -6,7 +6,7 @@
   const signedCopy=params.get('signature')==='1',privateAccess=signedCopy||params.get('access')==='private',headers={};
   const loginUrl='/?document='+id+(signedCopy?'&signature=1':'');
   if(privateAccess){const config=window.FRESHY_CONFIG||{},client=supabase.createClient(config.supabaseUrl,config.supabaseKey),session=(await client.auth.getSession()).data.session;if(!session){location.replace(loginUrl);return;}headers.Authorization='Bearer '+session.access_token;}
-  const endpoint=signedCopy?'/api/document-signatures?action=document&id='+encodeURIComponent(id):
+  const endpoint=signedCopy?'/api/document?signatures=1&action=document&id='+encodeURIComponent(id):
     '/api/document?id='+encodeURIComponent(id)+(privateAccess?'&access=private':'');
   const r=await fetch(endpoint,{headers,cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(25000)}),data=await r.json();
   if(r.status===401&&privateAccess){location.replace(loginUrl);return;}if(!r.ok||!data.ok)throw Error(data.error||'โหลดเอกสารไม่สำเร็จ');const d=data.document;

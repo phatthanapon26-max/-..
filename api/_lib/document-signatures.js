@@ -1,6 +1,6 @@
 'use strict';
 
-const C = require('./_lib/core');
+const C = require('./core');
 
 module.exports = async (req, res) => {
   C.noStore(res);

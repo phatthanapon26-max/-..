@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 (async()=>{
  const d=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://fixture.test/design-preview',runScripts:'outside-only'}),w=d.window;
  w.FRESHY_PREVIEW=true;w.FRESHY_CONFIG={mode:'demo'};w.structuredClone=structuredClone;w.setInterval=()=>0;w.scrollTo=()=>{};w.print=()=>{};w.matchMedia=()=>({matches:false,addEventListener(){}});
- for(const f of ['sync.js','invoice.js','features.js','payments.js','data-tools.js','vendor/qrcode.js','dashboard.js'])w.eval(fs.readFileSync(f,'utf8'));
+ for(const f of ['sync.js','invoice.js','features.js','payments.js','data-tools.js','vendor/qrcode.js','dashboard.js','daily-debts.js','districts.js'])w.eval(fs.readFileSync(f,'utf8'));
  let src=fs.readFileSync('app.js','utf8'),end=src.lastIndexOf('})();');src=src.slice(0,end)+'window.reportTest={db:()=>DB,build:buildDebtorReportHtml,invoice:buildDebtorInvoiceHtml,options:openPrintOptions};'+src.slice(end);w.eval(src);
  const db=w.reportTest.db();db.customers=[];db.debtors=[];db.settings.business={name:'โรงน้ำดื่ม เฟรชชี่ วอเตอร์',address:'เอกสารตัวอย่าง ข้อมูลจำลองสำหรับตรวจรูปแบบ',phone:'-',taxId:''};
  for(let i=0;i<90;i++){db.debtors.push({id:'r'+i,customerId:'long',customerName:'ลูกค้าทดสอบรายการครบ',area:'nai',moo:'7',status:'unpaid',debtDate:'2026-10-01',jugs:1,packs:0,jugAmount:20,packAmount:0,total:20});}db.customers.push({id:'long',code:'TEST001'});

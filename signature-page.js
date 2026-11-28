@@ -15,7 +15,7 @@
     const { request, online, admin, employees, actor, escape, formatDate } = options;
     const E = escape;
     const S = root.FreshySignatures;
-    const api = '/api/document-signatures';
+    const api = '/api/document?signatures=1';
     const generation = ++refresh;
     container.innerHTML = `<div class="page-head"><div><h2>ลายเซ็นเอกสาร</h2>
       <p class="desc">ลงนามบนหน้าจอและตรวจสอบประวัติจากเอกสารแต่ละฉบับ</p></div></div>
@@ -59,7 +59,7 @@
       more.hidden = true;
       listStatus.textContent = 'กำลังโหลด…';
       try {
-        const data = await request((source ? '/api/document-history' : api) + '?' + params);
+        const data = await request((source ? '/api/document-history?' : api + '&') + params);
         if (!current() || turn !== listGeneration) return;
         if (!source && page === 0 && !query && !data.records.length && admin) {
           listStatus.textContent = 'ยังไม่มีประวัติ เลือก “เอกสารที่ออกแล้ว” เพื่อเริ่มมอบหมาย';
@@ -142,7 +142,7 @@
       detail.textContent = 'กำลังโหลดเอกสาร…';
       let item;
       try {
-        item = await request(api + '?' + new URLSearchParams({ action: 'detail', id }));
+        item = await request(api + '&' + new URLSearchParams({ action: 'detail', id }));
       } catch (error) {
         if (!current() || turn !== detailGeneration) return;
         if (!sourceRecord || !admin || !/ไม่พบเอกสารหรือไม่มีสิทธิ์/.test(error.message)) {
