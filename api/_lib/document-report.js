@@ -45,7 +45,7 @@ function pdfDocument(snapshot){if(snapshot.invoice?.version===2)return require('
   }y+=12;
  }
  for(const summary of snapshot.summaries)paragraph(summary,12,true);
- const signatures=snapshot.signatures?.length?snapshot.signatures:[{name:snapshot.author.name,role:'ผู้จัดทำข้อมูล'},{name:'',role:'พนักงานส่งน้ำ'},{name:'',role:'ผู้ตรวจสอบ'},{name:'',role:'ผู้อนุมัติ'}];
+ const signatures=snapshot.signatures?.length?snapshot.signatures:[{name:snapshot.author.name,role:'ผู้จัดทำข้อมูล'},{name:'',role:'พนักงานส่งน้ำ'}];
  const columns=Math.min(2,signatures.length),signRows=Math.ceil(signatures.length/columns),sw=width/columns;ensure(30+signRows*80);y+=30;
  signatures.forEach((s,i)=>{const x=left+(i%columns)*sw,top=y+Math.floor(i/columns)*80;doc.moveTo(x+20,top).lineTo(x+sw-20,top).stroke();text(s.name?'('+s.name+')':'(........................................)',x+8,top+7,sw-16,11,false,'center');text(s.role,x+8,top+28,sw-16,11,false,'center');text('วันที่ .... / .... / ........',x+8,top+49,sw-16,10,false,'center');});
  const range=doc.bufferedPageRange();for(let i=range.start;i<range.start+range.count;i++){doc.switchToPage(i);const fy=doc.page.height-44;line(fy-7);text('เลขที่เอกสาร '+snapshot.docNo+' · '+snapshot.business.name,left,fy,width-70,8);text('หน้า '+(i+1)+' / '+range.count,left+width-65,fy,65,8,false,'right');}

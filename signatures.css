@@ -1,0 +1,25 @@
+.signature-layout{display:grid;grid-template-columns:minmax(240px,.85fr) minmax(0,1.55fr);gap:16px;align-items:start}
+.signature-layout .panel{min-width:0}
+.signature-search,.signature-assignment{display:grid;gap:10px;margin-bottom:14px}
+.signature-search input,.signature-assignment select,.signature-assignment textarea{width:100%;min-width:0;padding:10px;border:1px solid var(--border,#baccdc);border-radius:9px;background:var(--card,#fff);color:inherit}
+.signature-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.signature-tabs [aria-pressed=true]{border-color:var(--green,#168772);font-weight:700}
+.signature-list{display:grid;gap:8px;margin-bottom:8px}
+.signature-list-item,.signature-roles>div{display:grid;gap:3px;text-align:start;border:1px solid var(--border,#baccdc);border-radius:12px;padding:12px;color:inherit;background:transparent;overflow-wrap:anywhere}
+.signature-list-item{font:inherit;cursor:pointer;width:100%}
+.signature-list-item:hover,.signature-list-item:focus-visible{border-color:var(--green,#168772)}
+.signature-list-item small,.signature-roles small{color:var(--muted,#53677b)}
+.signature-roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.signature-assignment,.signature-section{margin-top:20px;min-width:0}
+.signature-assignment canvas{display:block;width:100%;height:auto;aspect-ratio:5/2;background:#fff;border:1px dashed #7695b6;border-radius:12px;touch-action:none;cursor:crosshair}
+.signature-confirm{display:flex;align-items:flex-start;gap:8px}
+.signature-confirm input{flex:none;margin-top:.4em}
+.signature-events{display:grid;gap:10px;padding-inline-start:24px}
+.signature-events span{display:block;overflow-wrap:anywhere}
+.signature-hash span{display:block;overflow-wrap:anywhere}
+.doc-page .signed-document-row{grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:14px!important;margin-top:20px!important}
+.doc-page .signed-document-ink{min-height:26px;min-width:0;display:flex;align-items:center;justify-content:center;color:#4b5563}
+.doc-page .signed-document-ink svg{display:block;width:136px;max-width:100%;height:auto}
+.invoice-settlement .signed-document-row{display:grid;align-content:start;margin-top:0!important}
+@media(max-width:820px){.signature-layout{grid-template-columns:minmax(0,1fr)}.signature-tabs .btn{white-space:normal}}
+@media print{.doc-page .signed-document-row{break-inside:avoid}.doc-page .signed-document-ink{print-color-adjust:exact}}
