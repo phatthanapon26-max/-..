@@ -1,7 +1,6 @@
 (function (root) {
   'use strict';
 
-  const confirmation = 'ข้าพเจ้าได้อ่านเอกสารฉบับนี้และยืนยันลงลายมือชื่อในบทบาทที่ได้รับมอบหมาย';
   const roles = { preparer: 'ผู้จัดทำข้อมูล', delivery: 'พนักงานส่งน้ำ' };
 
   function drawing(canvas, onChange) {
@@ -122,5 +121,5 @@
     else paper.append(row);
   }
 
-  root.FreshySignatures = { confirmation, roles, drawing, paintSignatures };
+  root.FreshySignatures = { roles, drawing, paintSignatures };
 })(globalThis);

@@ -5,6 +5,32 @@ const { readFileSync } = require('node:fs');
 const { PGlite } = require('@electric-sql/pglite');
 const { JSDOM } = require('jsdom');
 
+async function verifyApi() {
+  const handler = require('./api/document');
+  const core = require('./api/_lib/core');
+  const original = core.json;
+  let forwarded;
+  core.json = async (path, options) => {
+    forwarded = { path, authorization: options.headers.Authorization, ...JSON.parse(options.body) };
+    return { records: [] };
+  };
+  const call = async (method, authorization, query, body) => {
+    const res = { code: 200, setHeader() {}, status(code) { this.code = code; return this; },
+      json(payload) { return { code: this.code, payload }; } };
+    return handler({ method, headers: { authorization }, query: { signatures: '1', ...query }, body }, res);
+  };
+  try {
+    assert.equal((await call('GET')).code, 401);
+    assert.equal(forwarded, undefined);
+    assert.equal((await call('GET','Bearer valid-token',{ action:'assign' })).code, 405);
+    assert.equal((await call('GET','Bearer valid-token',{ page:'2',q:'FWD' })).code, 200);
+    assert.deepEqual(forwarded,{ path:'/rest/v1/rpc/freshy_signatures', authorization:'Bearer valid-token',
+      operation:'list', target_id:null, input:{ page:'2',q:'FWD' } });
+  } finally {
+    core.json = original;
+  }
+}
+
 async function verify() {
   const db = new PGlite();
   const migration = readFileSync('supabase/migrations/20261128143500_document_signatures.sql', 'utf8');
@@ -130,5 +156,5 @@ async function verify() {
   window.close();
 }
 
-verify().then(() => console.log('Passed ACC signature assignment, access, order, individual drawings, version checks, and saved evidence.'))
+verifyApi().then(verify).then(() => console.log('Passed ACC signature assignment, access, order, individual drawings, version checks, and saved evidence.'))
   .catch(error => { console.error(error); process.exitCode = 1; });
