@@ -1,10 +1,13 @@
 'use strict';
+const { loadAppScripts, seedPreviewSession } = require('./test-support/app-scripts');
+
 const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
 (async()=>{const d=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://fixture.test/design-preview',runScripts:'outside-only'}),w=d.window;
 Object.assign(w,{FRESHY_PREVIEW:true,FRESHY_CONFIG:{mode:'demo'},structuredClone,scrollTo(){},print(){},setInterval:()=>0,matchMedia:()=>({matches:false,addEventListener(){}})});
-for(const f of ['sync.js','features.js','payments.js','data-tools.js','vendor/qrcode.js','dashboard.js'])w.eval(fs.readFileSync(f,'utf8'));
+seedPreviewSession(w);
+loadAppScripts(w, { loadMain: false });
 let source=fs.readFileSync('app.js','utf8'),end=source.lastIndexOf('})();');w.eval(source.slice(0,end)+'window.phoneTest={db:()=>DB,build:buildDebtorReportHtml,open:openCustomerPhone};'+source.slice(end));
-const $=s=>w.document.querySelector(s);$('#loginCode').value='7716';$('#loginBtn').click();const db=w.phoneTest.db();
+const $=s=>w.document.querySelector(s);const db=w.phoneTest.db();
 const customer=db.customers.find(c=>db.debtors.some(x=>x.customerId===c.id&&x.status==='unpaid')),other=db.customers.find(c=>c.id!==customer.id);
 customer.phone='0812345678';other.phone='0899999999';const debtBefore=JSON.stringify(db.debtors),customerBefore=structuredClone(customer);
 let report=w.phoneTest.build(customer.area,'all','combined',customer.id);assert(report.html.includes('เบอร์โทร: 0812345678'));assert(!report.html.includes('0899999999'));const snap=w.FreshyFeatures.documentSnapshot(report.html,report.docNo,db.settings.business,db.employees[0],w.document);assert(snap.tables[0].title.includes('0812345678'));

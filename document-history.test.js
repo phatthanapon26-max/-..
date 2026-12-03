@@ -1,4 +1,5 @@
 'use strict';
+const { loadAppScripts } = require('./test-support/app-scripts');
 const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
 const C=require('./api/_lib/core'),history=require('./api/document-history');
 let role='admin',legacy=[],service=[];
@@ -16,7 +17,7 @@ async function call(query={},auth=true){const res={statusCode:200,setHeader(){},
  delete process.env.SUPABASE_SERVICE_ROLE_KEY;r=await call();assert.equal(r.body.records[0].docNo,'OLD-1');assert.equal(r.body.records.length,1);
  const dom=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://fixture.test/design-preview',runScripts:'outside-only'}),w=dom.window;
  w.FRESHY_PREVIEW=true;w.localStorage.setItem('freshy_acc_original_preview_session_v1',JSON.stringify({empId:'emp_admin'}));w.FRESHY_CONFIG={mode:'demo'};w.structuredClone=structuredClone;w.setInterval=()=>0;w.scrollTo=()=>{};w.matchMedia=()=>({matches:false,addEventListener(){}});let prints=0;w.print=()=>prints++;
- for(const f of ['sync.js','invoice.js','features.js','payments.js','data-tools.js','vendor/qrcode.js','dashboard.js','daily-debts.js','districts.js','app.js'])w.eval(fs.readFileSync(f,'utf8'));
+ loadAppScripts(w);
  const $=s=>w.document.querySelector(s);assert($('#quickDocumentHistory'));
  $('[data-page="debtorsNai"]').click();$('#printReportBtn').click();$('#po_qr').checked=false;$('#doPrint').click();await new Promise(r=>setTimeout(r,40));w.document.querySelectorAll('#printArea img').forEach(img=>img.dispatchEvent(new w.Event('load')));await new Promise(r=>setTimeout(r,40));assert.equal(prints,1);assert(!$('#printArea img.document-qr'));
  const db=JSON.parse(w.localStorage.getItem('freshy_acc_original_preview_v1')),saved=db.sentEmails.find(r=>r.type==='document');assert(saved);const original=saved.document.tables[0].rows[0][0];
