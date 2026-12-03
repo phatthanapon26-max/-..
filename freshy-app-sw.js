@@ -1,0 +1,10 @@
+const unavailable = '<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Freshy Water</title><body><main><h1>เชื่อมต่อ Freshy Water ไม่ได้</h1><p>ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วเปิดแอปอีกครั้ง</p><p><a href="/">กลับไปหน้าแรก</a></p></main></body></html>';
+
+self.addEventListener('fetch', event => {
+  if (event.request.mode !== 'navigate' || new URL(event.request.url).origin !== self.location.origin) return;
+
+  event.respondWith(fetch(event.request).catch(() => new Response(unavailable, {
+    status: 503,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  })));
+});

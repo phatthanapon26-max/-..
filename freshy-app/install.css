@@ -1,0 +1,74 @@
+/* Freshy Water standalone app controls */
+.freshy-app-install, .freshy-app-help, .freshy-app-help button {
+  font-family: "Sarabun", "Noto Serif Thai", Tahoma, sans-serif;
+}
+.freshy-app-install {
+  position: fixed;
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+  z-index: 20;
+  min-height: 44px;
+  max-width: calc(100vw - 2rem);
+  border: 1px solid #ffffff80;
+  border-radius: 999px;
+  padding: .5rem 1rem .5rem .65rem;
+  background: linear-gradient(135deg, #2176CC, #113D8A);
+  color: #fff;
+  box-shadow: 0 3px 14px #123c6440;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  font-size: .9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.freshy-app-install::before {
+  content: "";
+  flex: none;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: .4rem;
+  background: #e7f6ff url("/freshy-app/icon-192.png") center / cover no-repeat;
+}
+button[data-freshy-install][hidden], button[data-install-app][hidden] { display: none !important; }
+.freshy-app-install:focus-visible, .freshy-app-help button:focus-visible {
+  outline: 3px solid #39b7fa;
+  outline-offset: 3px;
+}
+.freshy-app-help {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+  padding: 1.35rem;
+  border: 1px solid #a6cef0;
+  border-radius: 1rem;
+  color: #102949;
+  background: #f5fbff;
+  text-align: start;
+  box-shadow: 0 1.25rem 3rem #10294952;
+}
+.freshy-app-help::backdrop { background: #061c39a0; }
+.freshy-app-help h2 { margin: 0 0 .65rem; font-size: 1.25rem; color: #113D8A; }
+.freshy-app-help p { margin: 0 0 1rem; line-height: 1.65; }
+.freshy-app-help button {
+  min-height: 44px;
+  padding: .45rem 1.2rem;
+  border: none;
+  border-radius: .65rem;
+  background: #113D8A;
+  color: #fff;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .freshy-app-install { inset-block-end: calc(4.5rem + env(safe-area-inset-bottom)); }
+}
+@media (display-mode: standalone) {
+  .freshy-app-install, [data-install-app] { display: none !important; }
+}
+@media print {
+  .freshy-app-install, .freshy-app-help, [data-install-app] { display: none !important; }
+}

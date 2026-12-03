@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "ระบบลูกหนี้ · Freshy Water",
+  "short_name": "ระบบลูกหนี้",
+  "lang": "th",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F0F8FE",
+  "theme_color": "#113D8A",
+  "icons": [
+    {
+      "src": "/freshy-app/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/freshy-app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/freshy-app/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
