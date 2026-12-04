@@ -35,38 +35,13 @@ test('the install manifest stays scoped to ACC and contains the correct PNG icon
   window.close();
 });
 
-test('the installer supports both mobile instructions and the native install prompt', async () => {
-  for (const [userAgent, expectedInstructions] of [['iPhone', /Safari.+หน้าจอโฮม/], ['Android', /Chrome.+ติดตั้งแอป/]]) {
-    const { window } = new JSDOM(html, { url: 'https://acc.freshywater.in.th/', runScripts: 'outside-only' });
-    Object.defineProperty(window.navigator, 'userAgent', { value: userAgent });
-    window.matchMedia = () => ({ matches: false });
-    // jsdom omits the modal dialog methods implemented by mobile browsers.
-    window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    window.HTMLDialogElement.prototype.close = function () {
-      this.open = false;
-      this.dispatchEvent(new window.Event('close'));
-    };
-    window.eval(installScript);
-    await new Promise(resolve => window.document.addEventListener('DOMContentLoaded', resolve, { once: true }));
-
-    const button = window.document.querySelector('[data-freshy-install]');
-    assert.equal(button.hidden, false);
-    button.click();
-    assert.match(window.document.querySelector('dialog[open]').textContent, expectedInstructions);
-    window.document.querySelector('dialog').close();
-
-    let requested = false;
-    const prompt = new window.Event('beforeinstallprompt', { cancelable: true });
-    prompt.prompt = async () => { requested = true; };
-    window.dispatchEvent(prompt);
-    assert(prompt.defaultPrevented);
-    button.click();
-    assert(requested);
-
-    window.dispatchEvent(new window.Event('appinstalled'));
-    assert.equal(button.hidden, true);
-    window.close();
-  }
+test('there is no custom install button, and the browser keeps its native install behavior', () => {
+  const { window } = new JSDOM(html, { url: 'https://acc.freshywater.in.th/', runScripts: 'outside-only' });
+  window.eval(installScript);
+  const prompt = new window.Event('beforeinstallprompt', { cancelable: true });
+  assert(window.dispatchEvent(prompt));
+  assert.equal(window.document.querySelector('[data-freshy-install], [data-install-app]'), null);
+  window.close();
 });
 
 test('launching as an installed app without a session still opens the login screen', async () => {
@@ -88,7 +63,7 @@ test('launching as an installed app without a session still opens the login scre
 
   assert(!window.document.querySelector('#loginScreen').classList.contains('hidden'));
   assert(window.document.querySelector('#appShell').classList.contains('hidden'));
-  assert(window.document.querySelector('[data-freshy-install]').hidden);
+  assert.equal(window.document.querySelector('[data-freshy-install]'), null);
   window.close();
 });
 
