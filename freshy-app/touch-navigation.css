@@ -1,0 +1,32 @@
+#freshy-touch-nav { display: none; }
+
+@media screen and (max-width: 1440px) and (hover: none) and (pointer: coarse) {
+  body[data-freshy-touch-nav-active] {
+    --freshy-touch-dock-reserve: calc(85px + env(safe-area-inset-bottom, 0px));
+  }
+  body[data-freshy-touch-nav-active] #freshy-touch-nav:not([hidden]) {
+    position: fixed;
+    z-index: 45;
+    inset: auto max(14px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+    display: block;
+    width: auto;
+    max-width: 450px;
+    margin-inline: auto;
+    isolation: isolate;
+    color: #153455;
+    font: 600 14px/1.3 system-ui, -apple-system, "Noto Sans Thai", Tahoma, sans-serif;
+  }
+  body[data-freshy-touch-nav-active="acc"] #appShell #pageContent,
+  body[data-freshy-touch-nav-active="archive"] main.app-shell .main-area,
+  body[data-freshy-touch-nav-active="finance"] .fn-shell .fn-content,
+  body[data-freshy-touch-nav-active="one"] .app-shell #main.content {
+    padding-bottom: var(--freshy-touch-dock-reserve);
+  }
+  body[data-freshy-touch-nav-active="one"] .app-shell > .bottom-nav {
+    display: none;
+  }
+}
+
+@media print {
+  #freshy-touch-nav { display: none !important; }
+}
