@@ -15,7 +15,7 @@
     --red: #b33755;
     --border: #d6e4f5;
     --glass-page: radial-gradient(ellipse at 83% 2%, #d4e8ff 0, transparent 43rem), linear-gradient(145deg,#e9f2ff,#f8fbff 63%,#edf5ff);
-    --glass-sidebar: linear-gradient(155deg,#ffffffdc,#edf5ffeb 58%,#f9fcffdb);
+    --glass-sidebar: linear-gradient(155deg,#ffffffd0,#edf5ffd6 58%,#f9fcffd4);
     --glass-panel: linear-gradient(150deg,#fffffff2,#fcfdffe3 68%,#eaf4ffd9);
     --glass-control: linear-gradient(160deg,#ffffffe6,#e8f2ffe6);
     --glass-edge: #fff;
@@ -47,7 +47,7 @@
     --red: #ff9fb4;
     --border: #304765;
     --glass-page: radial-gradient(ellipse at 80% 1%,#1b3b69 0,transparent 44rem),linear-gradient(153deg,#101d33,#0b1528 60%,#101b32);
-    --glass-sidebar: linear-gradient(155deg,#172b49ed,#101c31ef 60%,#14233be8);
+    --glass-sidebar: linear-gradient(155deg,#172b49df,#101c31e5 60%,#14233bdf);
     --glass-panel: linear-gradient(148deg,#1d304dee,#142239f5 67%,#172a45e8);
     --glass-control: linear-gradient(158deg,#233957,#172842);
     --glass-edge: #b6ddff35;
