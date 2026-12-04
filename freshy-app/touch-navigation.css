@@ -22,6 +22,7 @@
   body[data-freshy-touch-nav-active="one"] .app-shell #main.content {
     padding-bottom: var(--freshy-touch-dock-reserve);
   }
+  body[data-freshy-touch-nav-active="acc"]:has(#modalBackdrop:not(.hidden)) #freshy-touch-nav { display: none; }
   body[data-freshy-touch-nav-active="one"] .app-shell > .bottom-nav {
     display: none;
   }
