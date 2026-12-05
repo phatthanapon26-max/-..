@@ -16,24 +16,24 @@
 }
 .freshy-signin {
   --sign-scene:
-    radial-gradient(ellipse 43% 77% at 50% 41%, #fff 2%, #f3fcff 43%, #dcf6ff00 100%),
-    radial-gradient(ellipse 72% 74% at 5% 0%, #3489f3 0%, #70caff 44%, #c6f1ff00 100%),
-    radial-gradient(ellipse 74% 85% at 100% 54%, #20c9e6 0%, #72e7f4 46%, #c8faff00 100%),
-    radial-gradient(ellipse 85% 56% at 50% 100%, #c9f7ff 0%, #e9fbff00 100%), #eafaff;
-  --sign-card: #f6fcffdd;
-  --sign-border: #84c7ed;
-  --sign-text: #0d3459;
-  --sign-muted: #345c77;
-  --sign-accent: #075bbe;
-  --sign-action: linear-gradient(108deg, #0649c6 0%, #0864e5 55%, #08749f 100%);
+    radial-gradient(ellipse 43% 78% at 50% 48%, #fff 12%, #fbfdff 48%, #edf8ff00 100%),
+    radial-gradient(ellipse 55% 56% at 75% 0%, #3876ff 0%, #8ad0ff 49%, #d0edff00 100%),
+    radial-gradient(ellipse 55% 58% at 20% 14%, #65e9ff 0%, #b7f5ff 55%, #e3fbff00 100%),
+    radial-gradient(ellipse 68% 46% at 100% 100%, #aacdff 0%, #e1edff00 100%), #f2f8ff;
+  --sign-card: #fafdfff2;
+  --sign-border: #bdd9ff;
+  --sign-text: #10244d;
+  --sign-muted: #3c5273;
+  --sign-accent: #184fc7;
+  --sign-action: #0755f6;
   --sign-action-text: #fff;
-  --sign-field: #ffffffed;
+  --sign-field: #ffffff;
   --sign-error: #a22337;
-  --sign-ring: #158fe19c;
-  --sign-beam: #def9ff;
-  --sign-tile: linear-gradient(152deg, #fff 3%, #effaff 47%, #a0e5f9 81%, #75c4fb 100%);
-  --sign-tile-edge: #167ad2;
-  --sign-shadow: #0363bf40;
+  --sign-ring: #387cff9c;
+  --sign-beam: #ddf6ff;
+  --sign-tile: linear-gradient(152deg, #fff 5%, #f3fbff 56%, #c2eaff 84%, #98c4ff 100%);
+  --sign-tile-edge: #3d7bff;
+  --sign-shadow: #2563f442;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -51,22 +51,22 @@
   font-synthesis: none;
   line-height: 1.55;
 }
-.freshy-signin[data-system="cs"] { --sign-tile-edge: #0399ca; }
-.freshy-signin[data-system="board"] { --sign-tile-edge: #245ad7; }
+.freshy-signin[data-system="cs"] { --sign-tile-edge: #427aff; }
+.freshy-signin[data-system="board"] { --sign-tile-edge: #365eff; }
 html[data-theme="dark"] .freshy-signin {
     --sign-scene:
-      radial-gradient(ellipse 52% 78% at 50% 14%, #286ca4 0%, #1e4973 42%, #163b6500 100%),
-      radial-gradient(ellipse 52% 75% at 10% 78%, #103c71 0%, #163f6b00 100%),
-      radial-gradient(ellipse 65% 78% at 92% 88%, #116575 0%, #14566d00 100%), #152c52;
-    --sign-card: #13345ae8;
-    --sign-border: #6198c6;
+      radial-gradient(ellipse 55% 71% at 50% 4%, #3468ee 0%, #234687 41%, #17397400 100%),
+      radial-gradient(ellipse 60% 63% at 0% 60%, #114785 0%, #163b7500 100%),
+      radial-gradient(ellipse 61% 71% at 100% 100%, #244cb1 0%, #21419800 100%), #132951;
+    --sign-card: #172f5bef;
+    --sign-border: #6392de;
     --sign-text: #f4faff;
-    --sign-muted: #c5e5fa;
-    --sign-accent: #a6e6ff;
-    --sign-field: #1a4069;
+    --sign-muted: #d0e1ff;
+    --sign-accent: #a7daff;
+    --sign-field: #213c69;
     --sign-error: #ffc2cc;
-    --sign-ring: #82deffae;
-    --sign-beam: #a2ddff;
+    --sign-ring: #81b6ffb0;
+    --sign-beam: #a9d1ff;
     --sign-shadow: #07162f80;
     color-scheme: dark;
   }
@@ -90,7 +90,7 @@ html[data-theme="dark"] .freshy-signin {
   z-index: -1;
   inset: -45vh -38% 3%;
   background:
-    radial-gradient(ellipse 29% 53% at 50% 57%, #ffffffed 0%, #ffffff00 100%),
+    radial-gradient(ellipse 29% 53% at 50% 57%, #ffffff 0%, #ffffff00 100%),
     conic-gradient(from 162deg at 50% 0%, transparent, var(--sign-beam) 12deg, #fff9 18deg, var(--sign-beam) 26deg, transparent 36deg);
   mask-image: linear-gradient(180deg, #000 30%, #000 62%, transparent);
   filter: blur(8px);
@@ -109,7 +109,7 @@ html[data-theme="dark"] .freshy-signin {
   background: var(--sign-tile);
   color: #0862db;
   box-shadow: inset 0 1px 3px #fff, inset 0 -6px 10px #1e81dc26,
-    0 15px 25px -10px var(--sign-shadow), 0 38px 35px -22px #0866ba66;
+    0 15px 25px -10px var(--sign-shadow), 0 38px 35px -22px #2664f25a;
   animation: freshy-signin-arrive 520ms cubic-bezier(.2,.7,.25,1) both;
 }
 .freshy-signin__tile::after {
@@ -128,7 +128,7 @@ html[data-theme="dark"] .freshy-signin {
   width: 86%;
   height: 24%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse at center, #45bbed27, transparent 74%);
+  background: radial-gradient(ellipse at center, #578bff31, transparent 74%);
 }
 .freshy-signin__ripples::before {
   content: "";
