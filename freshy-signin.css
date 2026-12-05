@@ -1,17 +1,18 @@
 .freshy-signin {
-  --sign-bg: #f3faff;
-  --sign-glow: #c2edff;
-  --sign-halo: #e0f2ff;
-  --sign-card: #ffffffdf;
-  --sign-border: #b8d9ed;
-  --sign-text: #102b49;
-  --sign-muted: #405d73;
-  --sign-accent: #075a98;
-  --sign-action: linear-gradient(110deg, #084e96, #0876aa);
-  --sign-field: #f8fcff;
-  --sign-tile: linear-gradient(145deg, #fff 5%, #eaf8ff 45%, #a4dafe 100%);
-  --sign-ring: #248dc765;
-  --sign-shadow: #24619e31;
+  --sign-bg: #f7fcff;
+  --sign-glow: #b6eaff;
+  --sign-halo: #d9f5ff;
+  --sign-card: #ffffffed;
+  --sign-border: #b0dfff;
+  --sign-text: #103456;
+  --sign-muted: #3a5971;
+  --sign-accent: #075f9a;
+  --sign-action: linear-gradient(105deg, #75e8ff, #57cdff 55%, #75b9ff);
+  --sign-action-text: #073859;
+  --sign-field: #f2faff;
+  --sign-tile: linear-gradient(145deg, #fff 8%, #ecfbff 48%, #89ddff 100%);
+  --sign-ring: #009cdf58;
+  --sign-shadow: #1688c73a;
   --sign-error: #8e2425;
   position: relative;
   isolation: isolate;
@@ -25,47 +26,47 @@
   color: var(--sign-text);
   color-scheme: light;
   background: radial-gradient(ellipse at 16% 25%, var(--sign-glow), transparent 59%),
-    radial-gradient(ellipse at 82% 96%, var(--sign-halo), transparent 58%), var(--sign-bg);
+    radial-gradient(ellipse at 82% 96%, var(--sign-halo), transparent 58%),
+    radial-gradient(ellipse at 48% 0, #ffffff38, transparent 55%), var(--sign-bg);
   font-family: Sarabun, "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
   line-height: 1.6;
 }
 .freshy-signin[data-system="cs"] {
-  --sign-glow: #baf4f9;
+  --sign-glow: #adf2ff;
   --sign-halo: #d9efff;
-  --sign-action: linear-gradient(110deg, #075985, #086b88);
-  --sign-tile: linear-gradient(145deg, #fff 5%, #e5fbff 45%, #a2e4ee 100%);
+  --sign-action: linear-gradient(105deg, #87f3f3, #5ae2ff 48%, #69bfff);
+  --sign-tile: linear-gradient(145deg, #fff 8%, #e5feff 48%, #82e9ef 100%);
 }
 .freshy-signin[data-system="board"] {
-  --sign-glow: #bfd9ff;
-  --sign-halo: #dceaff;
-  --sign-action: linear-gradient(110deg, #173c79, #2168aa);
-  --sign-tile: linear-gradient(145deg, #fff 5%, #e8f2ff 45%, #a5c6ff 100%);
+  --sign-glow: #bde1ff;
+  --sign-halo: #d6f5ff;
+  --sign-action: linear-gradient(105deg, #85dbff, #63c5ff 54%, #8abaff);
+  --sign-tile: linear-gradient(145deg, #fff 8%, #eaf6ff 48%, #93ccff 100%);
 }
 html[data-theme="dark"] .freshy-signin {
-    --sign-bg: #0a182c;
-    --sign-glow: #153a63;
-    --sign-halo: #102946;
-    --sign-card: #132947f2;
-    --sign-border: #476685;
-    --sign-text: #f1f8ff;
-    --sign-muted: #bbd3e9;
-    --sign-accent: #a2ddff;
-    --sign-action: linear-gradient(110deg, #12579f, #086f9d);
-    --sign-field: #10213a;
-    --sign-tile: linear-gradient(145deg, #e0f4ff, #c1ddff 45%, #739ddd 100%);
-    --sign-ring: #8bcbff63;
-    --sign-shadow: #030b1a74;
+    --sign-bg: #122848;
+    --sign-glow: #1b5e88;
+    --sign-halo: #17466e;
+    --sign-card: #193a5af7;
+    --sign-border: #5886a9;
+    --sign-text: #f0f9ff;
+    --sign-muted: #c5e1f4;
+    --sign-accent: #9ce6ff;
+    --sign-field: #15314f;
+    --sign-tile: linear-gradient(145deg, #ecfbff, #b6ebff 47%, #6ac8ff 100%);
+    --sign-ring: #8edfff84;
+    --sign-shadow: #07182f62;
     --sign-error: #ffbfbf;
     color-scheme: dark;
   }
 html[data-theme="dark"] .freshy-signin[data-system="cs"] {
-    --sign-glow: #12414f;
-    --sign-halo: #112e48;
-    --sign-tile: linear-gradient(145deg, #e6fdff, #bce6fa 45%, #70b8ce 100%);
+    --sign-glow: #16596c;
+    --sign-halo: #19456b;
+    --sign-tile: linear-gradient(145deg, #efffff, #b9f5ff 47%, #66d6ed 100%);
   }
 html[data-theme="dark"] .freshy-signin[data-system="board"] {
-    --sign-glow: #1c376b;
-    --sign-halo: #142947;
+    --sign-glow: #285685;
+    --sign-halo: #1a416b;
   }
 .freshy-signin *, .freshy-signin *::before, .freshy-signin *::after { box-sizing: border-box; }
 .freshy-signin__layout {
@@ -80,7 +81,7 @@ html[data-theme="dark"] .freshy-signin[data-system="board"] {
   position: absolute;
   z-index: -1;
   inset: -120% -42% -40%;
-  background: conic-gradient(from 150deg at 50% 0, transparent, #e9faff83, #fff9, #e9faff83, transparent 60deg);
+  background: conic-gradient(from 150deg at 50% 0, transparent, #c9f3ff9c, #fffc, #c9f3ff9c, transparent 60deg);
   mask-image: linear-gradient(180deg, transparent, #000 55%, transparent 93%);
   filter: blur(15px);
   pointer-events: none;
@@ -193,7 +194,7 @@ html[data-theme="dark"] .freshy-signin[data-system="board"] {
   border-radius: 13px;
   background: var(--sign-action);
   box-shadow: 0 10px 25px -13px var(--sign-accent);
-  color: #fff;
+  color: var(--sign-action-text);
   font: inherit;
   font-weight: 700;
   text-align: center;
@@ -246,7 +247,6 @@ html[data-theme="dark"] .freshy-signin[data-system="board"] {
   .freshy-signin *, .freshy-signin *::before, .freshy-signin *::after { animation: none !important; }
   .freshy-signin__ripples i:not(:first-child) { display: none; }
 }
-
 /* Retain ACC's existing theme setting and form bindings. */
 html[data-theme] #loginScreen.freshy-signin {
   display: grid;
