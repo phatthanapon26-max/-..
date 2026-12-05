@@ -534,7 +534,7 @@ table.tbl tr:hover td{background:#fafbfd}
 <script defer src="/freshy-app/install.js"></script>
 <!-- freshy-pwa:end -->
 <script defer src="freshy-app/touch-navigation.js" data-freshy-touch-nav="acc"></script>
-<link rel="stylesheet" href="freshy-signin.css?v=3">
+<link rel="stylesheet" href="freshy-signin.css?v=4">
 </head>
 <body>
 
@@ -560,6 +560,7 @@ table.tbl tr:hover td{background:#fafbfd}
     <p class="freshy-signin__brand">โรงน้ำดื่ม เฟรชชี่ วอเตอร์</p>
     <h1 id="loginTitle">เข้าสู่ระบบจัดการลูกหนี้</h1>
     <p class="freshy-signin__description">ตรวจสอบยอดค้าง บันทึกการชำระ และดูประวัติการส่งน้ำ</p>
+    <div class="freshy-signin__controls">
     <form id="loginForm" class="freshy-signin__form">
       <div id="deviceLoginFields">
       <div class="field">
@@ -590,6 +591,7 @@ table.tbl tr:hover td{background:#fafbfd}
       <a id="loginPrivacyPolicy" hidden>อ่านประกาศคุ้มครองข้อมูลสำหรับพนักงาน</a>
     </details>
     <details class="connection-setup" id="connectionSetup"><summary>ตั้งค่าฐานข้อมูลครั้งแรก</summary><div class="field"><label>Supabase Project URL</label><input id="connectUrl" placeholder="https://xxx.supabase.co"></div><div class="field"><label>Publishable / Anon Key</label><input id="connectKey" autocomplete="off"></div><div class="field"><label>อีเมลผู้ดูแลระบบจริง</label><input id="connectAdmin" type="email"></div><p style="font-size:14px;margin-bottom:12px">สร้างบัญชีแอดมินใน Supabase Authentication → Users ก่อน แล้วดาวน์โหลด SQL ไปรันใน SQL Editor ครั้งเดียว</p><button id="downloadSql" class="btn btn-ghost">ดาวน์โหลด SQL</button><button id="connectSave" class="btn btn-primary">บันทึกการเชื่อมต่อ</button><button id="useDemo" class="btn btn-ghost">ทดลองโหมดสาธิต</button></details>
+    </div>
     <p class="freshy-signin__note" id="loginPreviewNote"></p>
     </section>
   </div>
