@@ -20,6 +20,10 @@
     radial-gradient(ellipse 55% 56% at 75% 0%, #3876ff 0%, #8ad0ff 49%, #d0edff00 100%),
     radial-gradient(ellipse 55% 58% at 20% 14%, #65e9ff 0%, #b7f5ff 55%, #e3fbff00 100%),
     radial-gradient(ellipse 68% 46% at 100% 100%, #aacdff 0%, #e1edff00 100%), #f2f8ff;
+  --sign-current:
+    radial-gradient(ellipse 48% 42% at 18% 42%, #67ccffb0, #98e8ff00 100%),
+    radial-gradient(ellipse 50% 48% at 88% 67%, #71aaffb0, #add6ff00 100%),
+    linear-gradient(125deg, transparent 31%, #ffffffa8 48%, #f9fdff76 55%, transparent 69%);
   --sign-card: #fafdfff2;
   --sign-border: #bdd9ff;
   --sign-text: #10244d;
@@ -58,6 +62,10 @@ html[data-theme="dark"] .freshy-signin {
       radial-gradient(ellipse 55% 71% at 50% 4%, #3468ee 0%, #234687 41%, #17397400 100%),
       radial-gradient(ellipse 60% 63% at 0% 60%, #114785 0%, #163b7500 100%),
       radial-gradient(ellipse 61% 71% at 100% 100%, #244cb1 0%, #21419800 100%), #132951;
+    --sign-current:
+      radial-gradient(ellipse 48% 42% at 18% 42%, #3d91ee68, #4297fa00 100%),
+      radial-gradient(ellipse 50% 48% at 88% 67%, #386bed74, #456ffe00 100%),
+      linear-gradient(125deg, transparent 31%, #cde8ff29 48%, #b7d9ff13 55%, transparent 69%);
     --sign-card: #172f5bef;
     --sign-border: #6392de;
     --sign-text: #f4faff;
@@ -70,6 +78,21 @@ html[data-theme="dark"] .freshy-signin {
     --sign-shadow: #07162f80;
     color-scheme: dark;
   }
+/* The background moves on its own layer so the form stays still. */
+.freshy-signin::before {
+  content: "";
+  position: absolute;
+  inset: -16%;
+  z-index: -2;
+  background: var(--sign-current);
+  pointer-events: none;
+  animation: freshy-signin-current 15s ease-in-out infinite;
+}
+@keyframes freshy-signin-current {
+  0%, 100% { transform: translate3d(-8%, -4%, 0) scale(1.02); opacity: .72; }
+  34% { transform: translate3d(7%, 5%, 0) scale(1.11); opacity: .96; }
+  68% { transform: translate3d(1%, -6%, 0) scale(1.08); opacity: .83; }
+}
 .freshy-signin *, .freshy-signin *::before, .freshy-signin *::after { box-sizing: border-box; }
 .freshy-signin__layout {
   position: relative;
@@ -276,7 +299,7 @@ html[data-theme="dark"] .freshy-signin {
   .freshy-signin__controls { margin-top: 14px; padding: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .freshy-signin *, .freshy-signin *::before, .freshy-signin *::after { animation: none !important; }
+  .freshy-signin::before, .freshy-signin *, .freshy-signin *::before, .freshy-signin *::after { animation: none !important; }
   .freshy-signin__ripples i:not(:first-child) { display: none; }
 }
 
@@ -286,6 +309,11 @@ html[data-theme] #loginScreen.freshy-signin {
   padding: max(68px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) !important;
   background: var(--sign-scene) !important;
+}
+#loginScreen.freshy-signin::before {
+  display: block !important;
+  inset: -16%;
+  background: var(--sign-current);
 }
 html[data-theme] #loginScreen.freshy-signin.hidden { display: none !important; }
 #loginScreen.freshy-signin .login-theme {
