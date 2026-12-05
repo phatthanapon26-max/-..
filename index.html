@@ -533,17 +533,13 @@ table.tbl tr:hover td{background:#fafbfd}
 <link rel="stylesheet" href="/freshy-app/install.css">
 <script defer src="/freshy-app/install.js"></script>
 <!-- freshy-pwa:end -->
-<script defer src="/freshy-app/touch-navigation.js" data-freshy-touch-nav="acc"></script>
+<script defer src="freshy-app/touch-navigation.js" data-freshy-touch-nav="acc"></script>
+<link rel="stylesheet" href="freshy-signin.css">
 </head>
 <body>
 
 <!-- ============ LOGIN SCREEN ============ -->
-<main id="loginScreen" aria-labelledby="loginTitle">
-  <div class="login-water" aria-hidden="true">
-    <span class="water-current water-current-upper"></span><span class="water-current water-current-lower"></span>
-    <span class="glass-drop glass-drop-left"></span><span class="glass-drop glass-drop-right"></span>
-    <span class="glass-drop glass-drop-small"></span>
-  </div>
+<main id="loginScreen" class="freshy-signin" data-system="cs" aria-labelledby="loginTitle">
   <div class="theme-picker login-theme">
       <i data-lucide="sun" class="theme-sun" aria-hidden="true"></i>
       <i data-lucide="moon" class="theme-moon" aria-hidden="true"></i>
@@ -554,12 +550,17 @@ table.tbl tr:hover td{background:#fafbfd}
       </select>
       <i data-lucide="chevron-down" class="theme-chevron" aria-hidden="true"></i>
     </div>
-  <div class="login-card">
-    <div class="login-logo"><img src="/brand-icon.png" alt="โรงน้ำดื่มเฟรชชี่ วอเตอร์" width="64" height="64"></div>
-    <p class="login-brand-name">FRESHY ACC</p>
-    <h1 id="loginTitle" class="display-font">เข้าสู่ระบบจัดการลูกหนี้</h1>
-    <p class="sub">โรงน้ำดื่ม เฟรชชี่ วอเตอร์</p>
-    <form id="loginForm">
+  <div class="freshy-signin__layout">
+    <div class="freshy-signin__art" aria-hidden="true">
+      <div class="freshy-signin__beam"></div>
+      <div class="freshy-signin__ripples"><i></i><i></i><i></i></div>
+      <div class="freshy-signin__tile"><img src="/brand-icon.png" width="160" height="160" alt=""></div>
+    </div>
+    <section class="freshy-signin__card">
+    <p class="freshy-signin__brand">โรงน้ำดื่ม เฟรชชี่ วอเตอร์</p>
+    <h1 id="loginTitle">เข้าสู่ระบบจัดการลูกหนี้</h1>
+    <p class="freshy-signin__description">ตรวจสอบยอดค้าง บันทึกการชำระ และดูประวัติการส่งน้ำ</p>
+    <form id="loginForm" class="freshy-signin__form">
       <div id="deviceLoginFields">
       <div class="field">
         <label for="loginAccountName">ชื่อผู้ใช้</label>
@@ -577,7 +578,7 @@ table.tbl tr:hover td{background:#fafbfd}
       </div>
     <div id="onlineLogin" hidden class="login-legacy-fields"><div class="field"><label for="legacyEmployeeCode">รหัสพนักงาน</label><input id="legacyEmployeeCode" autocomplete="username" placeholder="เช่น 7716"></div><p id="legacyEmailHint" class="login-email-hint">กรอกรหัสพนักงาน ระบบจะเลือกบัญชีให้</p><details class="login-email-alternative"><summary>ใช้อีเมลแทนรหัสพนักงาน</summary><div class="field"><label for="legacyEmail">อีเมลบัญชี</label><input id="legacyEmail" type="email" autocomplete="username"></div></details><div class="field"><label for="legacyPassword">รหัสผ่าน</label><input id="legacyPassword" type="password" autocomplete="current-password"></div></div>
       <p id="loginError" role="alert" hidden></p>
-      <button type="submit" class="btn btn-primary btn-block" id="loginBtn"><i data-lucide="log-in"></i> เข้าสู่ระบบ</button>
+      <button type="submit" class="freshy-signin__action" id="loginBtn"><i data-lucide="log-in"></i> เข้าสู่ระบบ</button>
     </form>
     <details id="loginPrivacy" class="login-privacy">
       <summary>การใช้ข้อมูลเมื่อเข้าสู่ระบบ</summary>
@@ -589,7 +590,8 @@ table.tbl tr:hover td{background:#fafbfd}
       <a id="loginPrivacyPolicy" hidden>อ่านประกาศคุ้มครองข้อมูลสำหรับพนักงาน</a>
     </details>
     <details class="connection-setup" id="connectionSetup"><summary>ตั้งค่าฐานข้อมูลครั้งแรก</summary><div class="field"><label>Supabase Project URL</label><input id="connectUrl" placeholder="https://xxx.supabase.co"></div><div class="field"><label>Publishable / Anon Key</label><input id="connectKey" autocomplete="off"></div><div class="field"><label>อีเมลผู้ดูแลระบบจริง</label><input id="connectAdmin" type="email"></div><p style="font-size:14px;margin-bottom:12px">สร้างบัญชีแอดมินใน Supabase Authentication → Users ก่อน แล้วดาวน์โหลด SQL ไปรันใน SQL Editor ครั้งเดียว</p><button id="downloadSql" class="btn btn-ghost">ดาวน์โหลด SQL</button><button id="connectSave" class="btn btn-primary">บันทึกการเชื่อมต่อ</button><button id="useDemo" class="btn btn-ghost">ทดลองโหมดสาธิต</button></details>
-    <p class="login-foot" id="loginPreviewNote"></p>
+    <p class="freshy-signin__note" id="loginPreviewNote"></p>
+    </section>
   </div>
 </main>
 
