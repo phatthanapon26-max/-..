@@ -1083,6 +1083,154 @@
   #pageContent .debtor-card .debt-detail-table td:nth-child(6) { grid-column: span 1; }
 }
 
+@media screen {
+  #appShell #pageContent .debt-page-head {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+  #appShell #pageContent .debt-page-head .actions {
+    display: flex !important;
+    align-items: center;
+    width: auto !important;
+    max-width: 100%;
+    gap: 8px !important;
+  }
+  #appShell #pageContent .debt-page-head .actions > #addDebtorBtn { width: auto !important; }
+  #appShell .debt-secondary-menu { position: relative; flex: none; }
+  #appShell .debt-secondary-menu > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 5px 9px;
+    gap: 5px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    list-style: none;
+    color: var(--muted);
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  #appShell .debt-secondary-menu > summary::-webkit-details-marker { display: none; }
+  #appShell .debt-secondary-menu > summary svg { width: 14px; height: 14px; }
+  #appShell .debt-secondary-menu > summary:hover,
+  #appShell .debt-secondary-menu[open] > summary {
+    background: var(--surface-soft);
+    color: var(--text);
+  }
+  #appShell .debt-secondary-menu > summary:focus-visible { outline: 2px solid var(--accent); }
+  #appShell .debt-menu-items {
+    position: absolute;
+    inset: calc(100% + 4px) 0 auto auto;
+    z-index: 5;
+    min-width: 190px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    box-shadow: 0 6px 18px var(--glass-glow);
+  }
+  #appShell #pageContent .debt-menu-items .btn {
+    display: flex !important;
+    width: 100% !important;
+    margin: 0 !important;
+    justify-content: flex-start !important;
+    border: 0 !important;
+    border-radius: 6px !important;
+    background: var(--card) !important;
+    color: var(--text) !important;
+    box-shadow: none !important;
+  }
+  #appShell #pageContent .debt-menu-items .btn:hover { background: var(--surface-soft) !important; }
+  #appShell #pageContent .debtor-card:has(.debt-secondary-menu[open]) {
+    position: relative;
+    z-index: 2;
+    overflow: visible;
+  }
+  #appShell #pageContent .debtor-card .dc-head {
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px !important;
+  }
+  #appShell #pageContent .debt-customer { flex: 1 1 185px !important; min-width: 0; }
+  #appShell #pageContent .debt-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 0 auto !important;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  #appShell #pageContent .debt-header-actions .payAll { margin: 0 !important; flex: 0 0 auto !important; }
+  #appShell .debt-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+  #appShell #pageContent .debt-detail-table :is(th,td):last-child { text-align: right; }
+  #appShell #pageContent .debt-row-actions .btn {
+    padding: 4px 8px !important;
+    min-height: 32px !important;
+    border-radius: 7px !important;
+    white-space: nowrap !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+  #appShell #pageContent .debt-row-actions .payOne {
+    background: var(--card) !important;
+    border-color: var(--border) !important;
+  }
+  #appShell #pageContent .debt-row-actions .payOne:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--surface-soft) !important;
+    border-color: var(--accent) !important;
+  }
+  #appShell #pageContent .debt-row-actions .debt-row-option {
+    width: 32px;
+    flex: none;
+    justify-content: center;
+    padding: 0 !important;
+    border-color: transparent !important;
+    background: transparent !important;
+    color: var(--muted);
+  }
+  #appShell #pageContent .debt-row-actions .debt-row-option:hover { background: var(--surface-soft) !important; color: var(--text); }
+  #appShell .debt-row-option svg { width: 18px; height: 18px; }
+  #appShell #pageContent .debtor-card .dc-foot .total { color: var(--text) !important; }
+  #modalBox .debt-option-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  #modalBox .debt-option-actions .btn { min-height: 40px; padding: 8px 13px; }
+}
+
+@media screen and (min-width: 901px) {
+  #appShell .debtor-card .debt-detail-table th:last-child { width: 132px; }
+  #appShell .debtor-card .debt-detail-table th.num { text-align: right !important; }
+  #appShell #pageContent .debtor-card .debt-detail-table tbody tr:nth-child(even) td {
+    background: color-mix(in srgb,var(--card) 80%,var(--surface-soft)) !important;
+  }
+}
+
+@media screen and (max-width: 900px) {
+  #appShell #pageContent .debt-header-actions { justify-content: flex-start; }
+  #appShell #pageContent .debtor-card .debt-detail-table tbody { gap: 0; }
+  #appShell #pageContent .debtor-card .debt-detail-table tbody tr {
+    border: 0 !important;
+    border-bottom: 1px solid var(--border) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+  #appShell #pageContent .debtor-card .debt-detail-table tbody tr:last-child { border-bottom: 0 !important; }
+  #appShell #pageContent .debtor-card .debt-detail-table .debt-row-actions .btn {
+    min-height: 44px !important;
+    width: auto !important;
+  }
+  #appShell #pageContent .debtor-card .debt-detail-table .debt-row-actions .debt-row-option {
+    width: 44px !important;
+  }
+}
+
+@media screen and (max-width: 430px) {
+  #appShell .debt-header-actions:not(:has(.payAll)) .debt-menu-items { inset-inline: 0 auto; }
+}
+
 @media screen and (prefers-reduced-motion: reduce) {
   .session-notice-card { animation: none; }
 }
