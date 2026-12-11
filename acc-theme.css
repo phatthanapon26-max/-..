@@ -1151,7 +1151,7 @@
     z-index: 2;
     overflow: visible;
   }
-  #appShell #pageContent .debtor-card .dc-head {
+  #appShell #pageContent .debt-compact .debtor-card .dc-head {
     align-items: center;
     justify-content: space-between;
     gap: 10px 16px !important;
@@ -1167,7 +1167,7 @@
   }
   #appShell #pageContent .debt-header-actions .payAll { margin: 0 !important; flex: 0 0 auto !important; }
   #appShell .debt-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
-  #appShell #pageContent .debt-detail-table :is(th,td):last-child { text-align: right; }
+  #appShell #pageContent .debt-compact .debt-detail-table :is(th,td):last-child { text-align: right; }
   #appShell #pageContent .debt-row-actions .btn {
     padding: 4px 8px !important;
     min-height: 32px !important;
@@ -1195,29 +1195,35 @@
   }
   #appShell #pageContent .debt-row-actions .debt-row-option:hover { background: var(--surface-soft) !important; color: var(--text); }
   #appShell .debt-row-option svg { width: 18px; height: 18px; }
-  #appShell #pageContent .debtor-card .dc-foot .total { color: var(--text) !important; }
+  #appShell #pageContent .debt-compact .debtor-card .dc-foot .total { color: var(--text) !important; }
   #modalBox .debt-option-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
   #modalBox .debt-option-actions .btn { min-height: 40px; padding: 8px 13px; }
 }
 
 @media screen and (min-width: 901px) {
-  #appShell .debtor-card .debt-detail-table th:last-child { width: 132px; }
-  #appShell .debtor-card .debt-detail-table th.num { text-align: right !important; }
-  #appShell #pageContent .debtor-card .debt-detail-table tbody tr:nth-child(even) td {
+  #appShell .debt-compact .debtor-card .debt-detail-table th:last-child { width: 132px; }
+  #appShell .debt-compact .debtor-card .debt-detail-table th.num { text-align: right !important; }
+  #appShell #pageContent .debt-compact .debtor-card .debt-detail-table tbody tr:nth-child(even) td {
     background: color-mix(in srgb,var(--card) 80%,var(--surface-soft)) !important;
   }
 }
 
 @media screen and (max-width: 900px) {
+  #appShell #pageContent .debt-desktop .desktopDebtActions {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #appShell #pageContent .debt-desktop .debt-detail-table td:last-child .desktopDebtActions .btn { width: auto !important; }
   #appShell #pageContent .debt-header-actions { justify-content: flex-start; }
-  #appShell #pageContent .debtor-card .debt-detail-table tbody { gap: 0; }
-  #appShell #pageContent .debtor-card .debt-detail-table tbody tr {
+  #appShell #pageContent .debt-compact .debtor-card .debt-detail-table tbody { gap: 0; }
+  #appShell #pageContent .debt-compact .debtor-card .debt-detail-table tbody tr {
     border: 0 !important;
     border-bottom: 1px solid var(--border) !important;
     border-radius: 0 !important;
     background: transparent !important;
   }
-  #appShell #pageContent .debtor-card .debt-detail-table tbody tr:last-child { border-bottom: 0 !important; }
+  #appShell #pageContent .debt-compact .debtor-card .debt-detail-table tbody tr:last-child { border-bottom: 0 !important; }
   #appShell #pageContent .debtor-card .debt-detail-table .debt-row-actions .btn {
     min-height: 44px !important;
     width: auto !important;
