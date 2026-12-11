@@ -1195,7 +1195,7 @@
   }
   #appShell #pageContent .debt-row-actions .debt-row-option:hover { background: var(--surface-soft) !important; color: var(--text); }
   #appShell .debt-row-option svg { width: 18px; height: 18px; }
-  #appShell #pageContent .debt-compact .debtor-card .dc-foot .total { color: var(--text) !important; }
+  #appShell #pageContent .debt-compact .debtor-card .dc-foot .total { color: var(--red) !important; }
   #modalBox .debt-option-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
   #modalBox .debt-option-actions .btn { min-height: 40px; padding: 8px 13px; }
 }
