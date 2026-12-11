@@ -495,7 +495,21 @@ function acceptRemote(payload,changes){
  acceptRemote.signature=signature;
  syncViewDirty=syncViewDirty||!FreshySync.equal(before,FreshySync.shared(DB))||!FreshySync.equal(recordersBefore,remoteRecorders);updateSyncNotice();refreshSyncedView();
 }
-function updateSyncNotice(){const button=document.querySelector('.pending-btn');if(button&&authIdentity){const commands=typeof paymentQueue==='function'?paymentQueue():[];const count=(remoteBase?FreshySync.diff(remoteBase,FreshySync.shared(DB)).length:0)+commands.length;button.textContent=syncIssues.length?'ตรวจสอบ '+syncIssues.length+' รายการ':count?'รอส่ง '+count+' รายการ':'ข้อมูลบันทึกแล้ว';button.dataset.state=syncIssues.length?'review':count?'sending':'saved';}const time=$('#syncLastUpdated');if(time)time.textContent=lastSyncAt?'อัปเดต '+new Date(lastSyncAt).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):authIdentity?'กำลังตรวจข้อมูล':'ข้อมูลสาธิต';}
+function updateSyncNotice(){
+ const button=document.querySelector('.pending-btn');
+ if(button){
+  button.hidden=!authIdentity;
+  if(authIdentity){
+   const count=(remoteBase?FreshySync.diff(remoteBase,FreshySync.shared(DB)).length:0)+paymentQueue().length;
+   const state=syncIssues.length?'review':count?'sending':'saved';
+   const label=syncIssues.length?'ตรวจสอบ '+syncIssues.length+' รายการ':count?'รอส่ง '+count+' รายการ':'ข้อมูลบันทึกแล้ว';
+   if(button.textContent!==label)button.textContent=label;
+   if(button.dataset.state!==state)button.dataset.state=state;
+  }
+ }
+ const time=$('#syncLastUpdated');
+ if(time)time.textContent=lastSyncAt?'อัปเดต '+new Date(lastSyncAt).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):authIdentity?'กำลังตรวจข้อมูล':'ข้อมูลสาธิต';
+}
 let lastScrollActivity=0,scrollRefreshTimer=null;
 // Scroll listeners record time only: no DOM work or layout reads per frame.
 for(const type of ['scroll','touchmove','wheel'])document.addEventListener(type,()=>{lastScrollActivity=Date.now();},{passive:true,capture:true});
@@ -506,8 +520,14 @@ function refreshSyncedView(){
  const active=document.activeElement,filterIds=['debtorSearch','paySearch','custSearch','cashDate','auditEmployeeFilter'];
  if(['INPUT','TEXTAREA','SELECT'].includes(active?.tagName)&&!filterIds.includes(active.id))return;
  const focus=filterIds.includes(active?.id)?{id:active.id,value:active.value,start:active.selectionStart,end:active.selectionEnd}:null;
- const top=$('.topbar')?.getBoundingClientRect().bottom||0;
- const anchor=currentPage.startsWith('debtors')?[...document.querySelectorAll('.debtor-card')].map(card=>({id:card.dataset.cid,top:card.getBoundingClientRect().top,bottom:card.getBoundingClientRect().bottom})).find(card=>card.bottom>top):null;
+ let anchor;
+ if(currentPage.startsWith('debtors')){
+  const top=$('.topbar')?.getBoundingClientRect().bottom||0;
+  for(const card of document.querySelectorAll('.debtor-card')){
+   const bounds=card.getBoundingClientRect();
+   if(bounds.bottom>top){anchor={id:card.dataset.cid,top:bounds.top};break;}
+  }
+ }
  syncViewDirty=false;refreshUserChip();if(typeof renderNav==='function')renderNav();renderPage();
  if(anchor){const card=[...document.querySelectorAll('.debtor-card')].find(card=>card.dataset.cid===anchor.id);if(card){const shift=card.getBoundingClientRect().top-anchor.top;if(Math.abs(shift)>1)window.scrollTo({top:window.scrollY+shift,behavior:'instant'});}}
  if(focus){const input=$('#'+focus.id);if(input&&input!==active){input.value=focus.value;input.focus({preventScroll:true});if(Number.isInteger(focus.start)&&typeof input.setSelectionRange==='function')input.setSelectionRange(focus.start,focus.end);}}
@@ -806,7 +826,7 @@ const PAGES=[
   {id:'audit',label:'ประวัติการแก้ไข',icon:'history',group:'จัดการระบบ',admin:true},
   {id:'settings',label:'การตั้งค่า',icon:'settings',group:'จัดการระบบ',admin:true}
 ];
-let currentPage='dashboard';
+let currentPage='dashboard',lastNavMarkup='';
 function renderNav(){
   const nav=$('#navMenu'); let html=''; let lastGroup='';
   PAGES.forEach(p=>{
@@ -817,6 +837,8 @@ function renderNav(){
     const badge=(p.id==='approvals')?('<span class="badge">'+DB.approvals.filter(a=>a.status==='pending'&&DB.debtors.some(d=>d.id===a.debtorId)).length+'</span>'):'';
     html+='<button class="nav-item'+(currentPage===p.id?' active':'')+'" data-page="'+p.id+'"'+(currentPage===p.id?' aria-current="page"':'')+'><i data-lucide="'+p.icon+'"></i><span>'+esc(p.label)+'</span>'+badge+'</button>';
   });
+  if(html===lastNavMarkup)return;
+  lastNavMarkup=html;
   nav.innerHTML=html;
   nav.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
   renderIcons();
@@ -964,7 +986,7 @@ function renderDashboard() {
         <section class="panel acc-trend">
           <div class="panel-body">
             <div class="chart-toolbar">
-              <div class="chart-title"><h3>แนวโน้มยอดบันทึกรายวัน</h3><p>เงินสดและลูกหนี้ · ${dashboardDays} วันล่าสุด</p></div>
+              <div class="chart-title"><h3>แนวโน้มยอดบันทึกรายวัน</h3><p id="dashboardChartPeriod">เงินสดและลูกหนี้ · ${dashboardDays} วันล่าสุด</p></div>
               <div class="acc-chart-controls">
                 <div class="chart-ranges" aria-label="รูปแบบกราฟ">
                   <button type="button" data-chart-style="line" aria-label="กราฟเส้น" title="กราฟเส้น" aria-pressed="${dashboardChartStyle === 'line'}"><i data-lucide="activity"></i></button>
@@ -976,7 +998,7 @@ function renderDashboard() {
               </div>
             </div>
             <div class="chart-legend"><span><i></i>เงินสด</span><span><i class="debt-key"></i>ยอดบันทึกลูกหนี้</span><span class="acc-chart-unit">บาท</span></div>
-            ${FreshyDashboard.chart(days, dashboardChartStyle)}
+            <div id="dashboardChartPlot">${FreshyDashboard.chart(days, dashboardChartStyle)}</div>
             <p class="chart-readout" id="chartReadout" aria-live="polite">เลือกวันบนกราฟเพื่อดูยอด</p>
           </div>
         </section>
@@ -1036,25 +1058,40 @@ function renderDashboard() {
   $('#quickDebt').onclick = () => { navigate(debtArea === 'nai' ? 'debtorsNai' : 'debtorsOther'); openAddDebtor(debtArea === 'nai' ? 'nai' : 'kaset'); };
   $('#quickCash').onclick = () => { navigate('cashsales'); openAddCash(); };
   $('#quickCustomer').onclick = () => { navigate(customerArea === 'nai' ? 'customersNai' : 'customersOther'); openAddCustomer(customerArea); };
-  $('#pageContent').querySelectorAll('[data-chart-days], [data-chart-style]').forEach(button => {
+  const chartPlot=$('#dashboardChartPlot');
+  const chartReadout=$('#chartReadout');
+  const chartButtons=$('#pageContent').querySelectorAll('[data-chart-days], [data-chart-style]');
+  function bindChartPoints(points) {
+    chartPlot.querySelectorAll('[data-day]').forEach(point => {
+      const show = () => {
+        const day = points[Number(point.dataset.day)];
+        chartReadout.textContent = thDate(day.date) + ' · เงินสด ' + fmtN(day.cash) + ' บาท · ลูกหนี้ ' + fmtN(day.debt) + ' บาท · ' + fmtN(day.jugs) + ' ถัง';
+      };
+      point.addEventListener('mouseenter', show);
+      point.addEventListener('focus', show);
+      point.addEventListener('click', show);
+    });
+  }
+  const chartDays = new Map([[dashboardDays, days]]);
+  bindChartPoints(days);
+  chartButtons.forEach(button => {
     button.onclick = () => {
-      const { chartDays, chartStyle } = button.dataset;
-      if (chartDays) dashboardDays = Number(chartDays);
-      if (chartStyle) dashboardChartStyle = chartStyle;
-      renderDashboard();
-      renderIcons();
-      const selected = chartDays ? `[data-chart-days="${dashboardDays}"]` : `[data-chart-style="${dashboardChartStyle}"]`;
-      $(selected).focus({ preventScroll: true });
+      const nextDays = Number(button.dataset.chartDays || dashboardDays);
+      const nextStyle = button.dataset.chartStyle || dashboardChartStyle;
+      if(nextDays===dashboardDays&&nextStyle===dashboardChartStyle)return;
+      dashboardDays=nextDays;
+      dashboardChartStyle=nextStyle;
+      if(!chartDays.has(dashboardDays))chartDays.set(dashboardDays,FreshyDashboard.series(cashRows,debtRows,today,dashboardDays));
+      const points=chartDays.get(dashboardDays);
+      chartPlot.innerHTML=FreshyDashboard.chart(points,dashboardChartStyle);
+      $('#dashboardChartPeriod').textContent='เงินสดและลูกหนี้ · '+dashboardDays+' วันล่าสุด';
+      chartReadout.textContent='เลือกวันบนกราฟเพื่อดูยอด';
+      chartButtons.forEach(control=>{
+        const selected=control.dataset.chartDays?Number(control.dataset.chartDays)===dashboardDays:control.dataset.chartStyle===dashboardChartStyle;
+        control.setAttribute('aria-pressed',String(selected));
+      });
+      bindChartPoints(points);
     };
-  });
-  $('#pageContent').querySelectorAll('[data-day]').forEach(point => {
-    const show = () => {
-      const day = days[Number(point.dataset.day)];
-      $('#chartReadout').textContent = thDate(day.date) + ' · เงินสด ' + fmtN(day.cash) + ' บาท · ลูกหนี้ ' + fmtN(day.debt) + ' บาท · ' + fmtN(day.jugs) + ' ถัง';
-    };
-    point.addEventListener('mouseenter', show);
-    point.addEventListener('focus', show);
-    point.addEventListener('click', show);
   });
   updateSyncNotice();
 }
@@ -2332,8 +2369,14 @@ function setSidebarOpen(open, restoreFocus = false) {
   if (open) sidebar.querySelector('[aria-current="page"]')?.focus();
   if (restoreFocus) menuToggle.focus();
 }
-setSidebarOpen(false);
-mobileNavigation.addEventListener('change', () => setSidebarOpen(false));
+const shellTools = $('.preview-sidebar-tools');
+function placeShellTools() {
+  const target = $(mobileNavigation.matches ? '#sidebarTools' : '#desktopShellTools');
+  if(shellTools.parentElement!==target)target.append(shellTools);
+  setSidebarOpen(false);
+}
+placeShellTools();
+mobileNavigation.addEventListener('change', placeShellTools);
 menuToggle.addEventListener('click', () => {
   const isOpen = sidebar.classList.contains('open');
   setSidebarOpen(!isOpen, isOpen);

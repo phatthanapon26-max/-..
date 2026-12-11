@@ -9,18 +9,26 @@
   function series(cash, debt, today, count = 7) {
     const length = [7, 14, 30].includes(Number(count)) ? Number(count) : 7;
     const result = [];
+    const dates = new Map();
     for (let offset = length - 1; offset >= 0; offset--) {
       const date = new Date(today + 'T12:00:00Z');
       date.setUTCDate(date.getUTCDate() - offset);
       const key = date.toISOString().slice(0, 10);
-      const sales = cash.filter(row => row.deliveryDate === key);
-      const debts = debt.filter(row => row.debtDate === key);
-      result.push({
-        date: key,
-        cash: sales.reduce((sum, row) => sum + money(row.jugAmount) + money(row.packAmount), 0),
-        debt: debts.reduce((sum, row) => sum + money(row.total), 0),
-        jugs: sales.concat(debts).reduce((sum, row) => sum + money(row.jugs), 0)
-      });
+      const day = { date: key, cash: 0, debt: 0, jugs: 0 };
+      dates.set(key, day);
+      result.push(day);
+    }
+    for (const row of cash) {
+      const day = dates.get(row.deliveryDate);
+      if (!day) continue;
+      day.cash = day.cash + money(row.jugAmount) + money(row.packAmount);
+      day.jugs += money(row.jugs);
+    }
+    for (const row of debt) {
+      const day = dates.get(row.debtDate);
+      if (!day) continue;
+      day.debt += money(row.total);
+      day.jugs += money(row.jugs);
     }
     return result;
   }

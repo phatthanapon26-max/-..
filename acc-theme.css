@@ -66,7 +66,7 @@
 
   body { background: var(--glass-page) fixed !important; }
   #appShell .main { background: transparent !important; }
-  #appShell .marquee, #appShell .topbar { display: none !important; }
+  #appShell .marquee, #desktopShellTools:empty { display: none !important; }
   #appShell .content {
     width: 100%;
     max-width: 1420px !important;
@@ -640,6 +640,86 @@
   #appShell .acc-overview-grid .report-schedule { margin: 0; border-color: var(--overview-edge); background: var(--overview-panel); }
 
   .preview-only-note { margin: 0 0 14px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); color: var(--text); }
+}
+
+@media screen and (min-width: 901px) {
+  body:has(#appShell:not(.hidden)) { background: var(--bg) !important; }
+  html[data-theme="dark"] #appShell:has(.acc-dashboard) { background: var(--bg); }
+  #appShell .sidebar {
+    background: var(--card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 1px 5px #173c6e16 !important;
+  }
+  #appShell .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between;
+    gap: 10px 20px !important;
+    height: auto !important;
+    min-height: 62px !important;
+    padding: 9px clamp(16px, 2.6vw, 36px) !important;
+    background: var(--card) !important;
+    border-bottom: 1px solid var(--border);
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  #appShell .topbar .menu-toggle { display: none !important; }
+  #appShell .topbar .page-title {
+    display: flex !important;
+    gap: 9px;
+    min-width: 0;
+    margin: 0;
+    font-size: 17px !important;
+    font-weight: 800;
+    line-height: 1.35 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  #appShell .topbar .page-title svg { flex: none; margin: 0; color: var(--accent); }
+  #appShell .topbar .preview-sidebar-tools {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+  }
+  #appShell .topbar .preview-sidebar-tools #modeTag {
+    order: -2;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 6px 8px !important;
+    color: var(--text) !important;
+    cursor: pointer !important;
+  }
+  #appShell .topbar .preview-sidebar-tools #modeTag.warn,
+  #appShell .topbar .preview-sidebar-tools #modeTag.err { color: var(--red) !important; }
+  #appShell .topbar .preview-sidebar-tools .pending-btn:not([hidden]) {
+    display: inline-flex !important;
+    order: -1;
+    align-items: center;
+    width: auto !important;
+    min-height: 36px !important;
+    padding: 6px 9px !important;
+  }
+  #appShell .topbar .preview-sidebar-tools :is(.sidebar-theme,#notificationsBtn) {
+    min-height: 36px;
+    height: 36px !important;
+  }
+  #appShell .topbar .sidebar-theme select { min-height: 34px; }
+  #appShell .topbar :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #appShell :is(.panel,.stat-card,.command-bar,.debtor-card,.payment-card) {
+    box-shadow: 0 1px 4px #173c6e12 !important;
+  }
+  #appShell .stat-card { transition: background-color .15s !important; }
+  #appShell :is(.stat-card,.nav-item):hover { transform: none !important; }
 }
 
 @media screen and (min-width: 901px) and (max-width: 1250px) {

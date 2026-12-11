@@ -524,7 +524,7 @@ table.tbl tr:hover td{background:#fafbfd}
 
 </style>
 <link rel="stylesheet" href="ui.css?v=8.0.0"><link rel="stylesheet" href="modern.css?v=8.9.0">
-<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"><link rel="stylesheet" href="acc-theme.css?v=2-login-25691203"><!-- freshy-pwa:start -->
+<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"><link rel="stylesheet" href="acc-theme.css?v=acc-desktop-1"><!-- freshy-pwa:start -->
 <link rel="manifest" href="/freshy-app/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/freshy-app/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/freshy-app/apple-touch-icon.png">
@@ -600,7 +600,7 @@ table.tbl tr:hover td{background:#fafbfd}
       <div class="logo"><img src="/brand-icon.png" alt="เฟรชชี่ วอเตอร์" width="42" height="42"></div>
       <div class="name">เฟรชชี่ วอเตอร์<small>ระบบจัดการลูกหนี้</small></div>
     </div>
-    <div class="preview-sidebar-tools"><button type="button" class="notification-button" id="notificationsBtn" aria-label="การแจ้งเตือน"><i data-lucide="bell"></i></button>
+    <div id="sidebarTools"><div class="preview-sidebar-tools"><button type="button" class="notification-button" id="notificationsBtn" aria-label="การแจ้งเตือน"><i data-lucide="bell"></i></button>
 <div class="theme-picker sidebar-theme">
       <i data-lucide="sun" class="theme-sun" aria-hidden="true"></i>
       <i data-lucide="moon" class="theme-moon" aria-hidden="true"></i>
@@ -611,7 +611,7 @@ table.tbl tr:hover td{background:#fafbfd}
       </select>
       <i data-lucide="chevron-down" class="theme-chevron" aria-hidden="true"></i>
     </div>
-      <button class="btn btn-ghost pending-btn" onclick="resolvePending()">ข้อมูลรอส่ง</button><span class="status-tag info" id="modeTag"><i data-lucide="database"></i> <span id="modeTagText">โหมดสาธิต</span></span></div>
+      <button type="button" class="btn btn-ghost pending-btn" onclick="resolvePending()" hidden>ข้อมูลรอส่ง</button><button type="button" class="status-tag info" id="modeTag"><i data-lucide="database"></i> <span id="modeTagText">โหมดสาธิต</span></button></div></div>
     <nav class="nav" id="navMenu" aria-label="เมนูหลักด้านซ้าย"></nav>
     <div class="sidebar-foot">
       <div class="user-chip">
@@ -627,6 +627,7 @@ table.tbl tr:hover td{background:#fafbfd}
     <header class="topbar">
       <button class="menu-toggle" id="menuToggle" aria-label="เปิดเมนูด้านข้าง" aria-controls="sidebar" aria-expanded="false"><i data-lucide="menu"></i></button>
       <div class="page-title" id="pageTitle"><i data-lucide="layout-dashboard"></i> ภาพรวมระบบ</div>
+      <div id="desktopShellTools"></div>
     </header>
     <main class="content" id="pageContent"></main>
   </div>
@@ -663,6 +664,6 @@ table.tbl tr:hover td{background:#fafbfd}
 <script src="deploy-config.js"></script>
 <script src="database-config.js?v=8.5.0"></script>
 <script src="sync.js?v=8.4.0"></script>
-<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=acc-signatures-1"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=acc-glass-2"></script><script src="daily-debts.js?v=8.8.0"></script><script src="districts.js?v=1"></script><script src="document-signatures.js"></script><script src="signature-page.js"></script><script src="app.js?v=acc-debtor-search-1"></script>
+<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=acc-signatures-1"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=acc-desktop-1"></script><script src="daily-debts.js?v=8.8.0"></script><script src="districts.js?v=1"></script><script src="document-signatures.js"></script><script src="signature-page.js"></script><script src="app.js?v=acc-desktop-1"></script>
 </body>
 </html>
