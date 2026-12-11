@@ -124,39 +124,16 @@ function attachCsv(){
 function useDeviceLogin() {
   return Boolean(window.FRESHY_CONFIG?.employeeDeviceBinding || window.FRESHY_PREVIEW);
 }
-async function loginByCode(){
- const code=$('#legacyEmployeeCode').value.trim(),password=$('#legacyPassword').value;
- if(!code||code.includes('@'))throw Error('กรุณากรอกรหัสพนักงาน');
+async function loginByIdentifier(){
+ const identifier=$('#legacyEmployeeCode').value.trim(),password=$('#legacyPassword').value;
+ if(!identifier)throw Error('กรุณากรอกรหัสพนักงาน ID หรืออีเมล');
  if(!password)throw Error('กรุณากรอกรหัสผ่าน');
- const managedAdmin=code==='7716'&&DB.settings.db.adminEmail;if(managedAdmin){try{await startOnline(managedAdmin,password);return;}catch(e){if(!/Invalid login credentials/i.test(e.message))throw e;}}
- const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,password}),signal:AbortSignal.timeout(25000)});
+ const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier,password}),signal:AbortSignal.timeout(45000)});
  if(r.status===429)throw Error('มีการลองเข้าสู่ระบบหลายครั้ง กรุณารอสักครู่แล้วลองใหม่');
  const j=await r.json().catch(()=>null);
  if(!r.ok||!j?.ok)throw Error(j?.error||'ระบบเข้าสู่ระบบยังไม่พร้อม กรุณาลองอีกครั้ง');
  const {error}=await authFor(supaCfg()).auth.setSession({access_token:j.access_token,refresh_token:j.refresh_token});if(error)throw error;await resumeOnline();
 }
-async function startOnline(email,password){
- const cfg=supaCfg();if(!cfg)throw Error('ตั้งค่า URL และ Publishable/Anon Key ก่อน');
- const client=authFor(cfg);
- const {data,error}=await client.auth.signInWithPassword({email,password});
- if(error)throw error;
- authIdentity=data.user;setWriteState('checking');
- // Staff verify the current hours with a small server response before cached UI opens.
- if(resumeCachedOnline(data.user)){
-  if(!(await authorizeCachedOperatingSession()))return;
-  enterApp();setStatus('เข้าสู่ระบบแล้ว · กำลังซิงก์ฐานข้อมูลเบื้องหลัง','warn');
-  hydrateOnline().catch(error=>{observeWriteFailure(error);setStatus('ใช้ข้อมูลที่เปิดไว้ · กำลังเชื่อมต่อฐานข้อมูลใหม่','warn');});
-  return;
- }
- try{await hydrateOnline();}catch(e){
-  // Authentication succeeded. Never destroy a valid session merely because the
-  // database connection pool is temporarily busy; restore the last real snapshot.
-  if(e.code==='ACCESS_HOURS_CLOSED')throw e;
-  if(resumeCachedOnline(data.user)&&isAdmin()){enterApp();setStatus('เข้าสู่ระบบแล้ว · ฐานข้อมูลกำลังเชื่อมต่อใหม่','warn');toast('ยืนยันบัญชีสำเร็จ ใช้ข้อมูลล่าสุดในเครื่องชั่วคราว','info');setTimeout(()=>supabaseFetch(),2500);return;}
-  throw Error('ยืนยันบัญชีสำเร็จ แต่ฐานข้อมูลยังไม่ตอบสนอง กรุณากดเข้าสู่ระบบอีกครั้งในอีกสักครู่ ('+(e.message||'connection timeout')+')');
- }
-}
-
 const PREVIEW_AUTH_RETENTION = 30 * 24 * 60 * 60 * 1000;
 const PREVIEW_PASSWORD_VERIFIER = 'b8a825b7071fa22af3d86a8e4f4df0d6375303e02f0dbf2d0e16dcf34fce0915';
 let boundLoginReady = false;
@@ -810,6 +787,9 @@ function configureLogin(){
  $('#onlineLogin').hidden = bound || !configured;
  $('#legacyEmployeeCode').required = !bound && configured;
  $('#legacyPassword').required = !bound && configured;
+ const activePassword = $(bound?'#loginPassword':'#legacyPassword');
+ activePassword.parentElement.append($('#revealDemoCode'));
+ $('#revealDemoCode').disabled = !configured&&!bound;
  if (!bound) {
    // Keep the current dated rollout and verified Supabase entry point usable.
    localStorage.removeItem('freshy_login_codes_v1');
@@ -832,7 +812,7 @@ function configureLogin(){
  }
  $('#useDemo').classList.toggle('hidden',deploymentLocked||window.FRESHY_PREVIEW);
  $('#connectionSetup').classList.toggle('hidden',configured||deploymentLocked||window.FRESHY_PREVIEW);
- $('#loginPreviewNote').textContent=online?'สำหรับผู้ดูแลและพนักงานที่ได้รับสิทธิ์':'โหมดสาธิต · ข้อมูลตัวอย่างในเครื่องนี้';
+ $('#loginPreviewNote').textContent=online?'โรงน้ำดื่ม เฟรชชี่ วอเตอร์':'โหมดสาธิต · ข้อมูลตัวอย่างในเครื่องนี้';
  $('#connectUrl').value=DB.settings.db.supabaseUrl||'';$('#connectKey').value=DB.settings.db.supabaseKey||'';
  $('#connectAdmin').value=DB.settings.db.adminEmail||'';
 }
@@ -2355,14 +2335,17 @@ function openEmailReport(kind){
    ============================================================ */
 const revealDemoCode = $('#revealDemoCode');
 function setDemoCodeVisibility(visible) {
-  $('#loginPassword').type = visible ? 'text' : 'password';
+  const activePassword=$(useDeviceLogin()?'#loginPassword':'#legacyPassword');
+  activePassword.type = visible ? 'text' : 'password';
   revealDemoCode.setAttribute('aria-label', visible ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+  revealDemoCode.setAttribute('aria-pressed',String(visible));
   revealDemoCode.innerHTML = '<i data-lucide="' + (visible ? 'eye-off' : 'eye') + '" aria-hidden="true"></i>';
   renderIcons();
 }
-revealDemoCode.addEventListener('click', () => setDemoCodeVisibility($('#loginPassword').type === 'password'));
+revealDemoCode.addEventListener('click', () => setDemoCodeVisibility(revealDemoCode.getAttribute('aria-pressed')!=='true'));
 $('#loginForm').addEventListener('submit', event => { event.preventDefault(); doLogin(); });
 $('#loginPassword').addEventListener('input', () => { $('#loginError').hidden = true; });
+$('#onlineLogin').addEventListener('input', () => { $('#loginError').hidden = true; });
 let sessionNoticeTimer;
 function showSessionNotice(title, account) {
   const notice = $('#sessionNotice');
@@ -2377,12 +2360,14 @@ async function doLogin() {
   const error = $('#loginError');
   if (button.disabled || !boundLoginReady) return;
   button.disabled = true;
+  $('#loginForm').setAttribute('aria-busy','true');
+  $('#loginLoading').hidden = false;
   error.hidden = true;
   const passwordField = $('#loginPassword');
   try {
     if (!window.FRESHY_PREVIEW) {
       if (useDeviceLogin()) await loginWithBoundAccount(passwordField.value);
-      else await loginByCode();
+      else await loginByIdentifier();
     } else {
       const user = previewLoginAccount();
       if (!user || !(await checkPreviewPassword(passwordField.value))) {
@@ -2396,12 +2381,15 @@ async function doLogin() {
     }
     if (!$('#appShell').classList.contains('hidden')) showSessionNotice('เข้าสู่ระบบสำเร็จ', me());
   } catch (failure) {
-    error.textContent = failure.message;
+    error.textContent = failure.name==='TimeoutError'?'ตรวจสอบบัญชีใช้เวลานาน กรุณาลองอีกครั้ง':
+      failure instanceof TypeError?'เชื่อมต่อระบบไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ต':failure.message;
     error.hidden = false;
   } finally {
     passwordField.value = '';
     $('#legacyPassword').value = '';
     setDemoCodeVisibility(false);
+    $('#loginLoading').hidden = true;
+    $('#loginForm').removeAttribute('aria-busy');
     button.disabled = !boundLoginReady;
   }
 }

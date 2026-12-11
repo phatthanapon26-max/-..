@@ -234,36 +234,25 @@
   html[data-theme] #loginScreen {
     isolation: isolate;
     min-height: 100dvh;
-    padding: 66px 24px 42px !important;
+    padding: max(62px, env(safe-area-inset-top)) 16px 32px !important;
     overflow: hidden;
-    background: radial-gradient(ellipse at 50% 49%,var(--login-center),transparent 59%),var(--login-backdrop) !important;
+    background: radial-gradient(ellipse at 50% 43%,var(--login-center) 0%,var(--login-backdrop) 100%) !important;
   }
   .login-water { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: -1; }
   .water-current {
     position: absolute;
-    width: clamp(22rem,49vw,58rem);
+    width: clamp(240px,39vw,650px);
     aspect-ratio: 1;
+    border: clamp(17px,2.8vw,45px) solid transparent;
     border-radius: 50%;
-    border: 2px solid var(--login-wave-light);
-    background: radial-gradient(circle at 50% 50%,transparent 67%,var(--login-wave) 100%),var(--login-backdrop);
-    box-shadow: 0 0 0 18px color-mix(in srgb,var(--login-wave) 35%,transparent),0 0 0 20px var(--login-wave-light),0 18px 44px var(--glass-glow);
+    background: linear-gradient(145deg,var(--login-center),var(--login-backdrop)) padding-box,
+      linear-gradient(145deg,var(--login-wave-light),var(--login-wave) 80%,var(--accent)) border-box;
+    box-shadow: 0 14px 42px var(--glass-glow), inset 0 2px 6px var(--glass-edge);
+    animation: acc-login-water-drift 18s ease-in-out infinite alternate;
   }
-  .water-current-upper { inset: auto auto 66% max(-31%,-31rem); }
-  .water-current-lower { inset: 73% max(-29%,-29rem) auto auto; }
-  .glass-drop {
-    position: absolute;
-    display: block;
-    width: var(--drop-size);
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: radial-gradient(circle at 28% 22%,var(--login-wave-light),transparent 52%),
-      radial-gradient(circle at 27% 34%,transparent 21%,color-mix(in srgb,var(--login-wave) 34%,transparent) 62%,var(--login-wave));
-    border: 1px solid var(--login-wave-light);
-    box-shadow: inset 0 1px 7px var(--login-wave-light),0 13px 26px var(--glass-glow);
-  }
-  .glass-drop-left { --drop-size: clamp(24px,5vw,72px); left: 18%; top: 63%; }
-  .glass-drop-right { --drop-size: clamp(70px,11vw,148px); right: 13%; top: 20%; }
-  .glass-drop-small { --drop-size: clamp(21px,3vw,42px); right: 24%; bottom: 28%; }
+  .water-current-upper { inset: -30% auto auto -12%; }
+  .water-current-lower { inset: auto -13% -32% auto; animation-direction: alternate-reverse; }
+  @keyframes acc-login-water-drift { to { transform: translate3d(9px,12px,0); } }
   .login-theme {
     position: absolute;
     top: max(19px,env(safe-area-inset-top));
@@ -272,31 +261,26 @@
     box-shadow: inset 0 1px 1px var(--login-wave-light),0 6px 16px var(--glass-glow);
   }
   html[data-theme] #loginScreen .login-card {
-    width: min(100%,390px);
+    width: min(100%,490px);
     max-width: none;
-    padding: 0 !important;
-    border: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+    padding: clamp(20px,5vw,34px) !important;
+    border-radius: 28px;
+    border: 1px solid var(--glass-edge) !important;
+    background: var(--glass-panel) !important;
+    box-shadow: inset 0 1px 0 var(--glass-edge),0 18px 48px var(--glass-glow) !important;
     backdrop-filter: none !important;
   }
   #loginScreen .login-logo {
-    width: clamp(92px,11vw,122px) !important;
-    height: clamp(92px,11vw,122px) !important;
-    padding: 15px;
-    border-radius: 32% !important;
-    background: linear-gradient(145deg,#ffffff,#d8e8ff 74%,#ecf5ff) !important;
+    width: 78px !important;
+    height: 78px !important;
+    padding: 10px;
+    border-radius: 20px !important;
+    background: linear-gradient(145deg,#fff,#d9e8fd) !important;
     border: 1px solid #fff !important;
-    box-shadow: inset 0 1px 4px #fff,inset 0 -8px 16px #a6c5f35e,0 15px 30px #2f63b745 !important;
-    margin: 0 auto 17px !important;
+    box-shadow: 0 5px 18px var(--glass-glow) !important;
+    margin: 0 auto 14px !important;
   }
-  #loginScreen .login-logo img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    mix-blend-mode: multiply;
-    filter: drop-shadow(0 4px 4px #1957b13d);
-  }
+  #loginScreen .login-logo img { width: 100%; height: 100%; object-fit: contain; }
   #loginScreen .login-brand-name {
     color: var(--accent) !important;
     text-align: center;
@@ -307,14 +291,14 @@
   html[data-theme] #loginScreen .login-card h1 {
     color: var(--text) !important;
     margin: 5px 0 0 !important;
-    font-size: clamp(26px,4.2vw,36px) !important;
+    font-size: clamp(25px,5vw,31px) !important;
     line-height: 1.34 !important;
     font-weight: 800 !important;
   }
   html[data-theme] #loginScreen .login-card .sub {
     color: var(--muted) !important;
     font-size: 15px !important;
-    margin: 8px 0 26px !important;
+    margin: 8px 0 21px !important;
   }
   html[data-theme] #loginScreen .field label { font-size: 14px !important; color: var(--text) !important; }
   .login-input { position: relative; }
@@ -329,17 +313,16 @@
     pointer-events: none;
   }
   html[data-theme] #loginScreen .field input {
-    min-height: 54px;
+    min-height: 48px;
     color: var(--text) !important;
     font-size: 16px;
-    border-radius: 18px !important;
+    border-radius: 12px !important;
     background: var(--login-surface) !important;
-    border: 1px solid var(--login-wave-light) !important;
-    box-shadow: inset 0 1px 3px var(--login-wave-light),0 7px 16px var(--glass-glow);
+    border: 1px solid var(--border) !important;
+    box-shadow: inset 0 1px 2px var(--glass-edge);
   }
   #loginScreen .field input::placeholder { color: var(--muted); }
   #loginScreen .field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #loginScreen #loginCode { padding-inline: 47px 53px !important; }
   #revealDemoCode {
     display: grid;
     place-items: center;
@@ -359,8 +342,9 @@
   #revealDemoCode:hover { background: var(--surface-soft); }
   #loginScreen #loginBtn {
     border-radius: 999px !important;
-    min-height: 55px;
-    font-size: 18px;
+    min-height: 48px;
+    margin-top: 8px;
+    font-size: 16px;
     background: linear-gradient(116deg,#137bdb,#2055d3 56%,#2534a9) !important;
     box-shadow: inset 0 1px 2px #ddf7ff96,inset 0 -1px 0 #a3d4ff90,0 8px 18px #2b55cb4a !important;
   }
@@ -827,12 +811,9 @@
 }
 
 @media screen and (max-width: 650px) {
-  .water-current { width: 20rem; }
-  .water-current-upper { inset: auto auto 79% -62%; }
-  .water-current-lower { inset: 81% -68% auto auto; }
-  .glass-drop-right { right: -38px; top: 19%; opacity: .75; }
-  .glass-drop-left { left: 5%; top: 79%; }
-  .glass-drop-small { display: none; }
+  .water-current { width: clamp(220px,56vw,360px); }
+  .water-current-upper { inset: -12% auto auto -30%; }
+  .water-current-lower { inset: auto -32% -14% auto; }
   #appShell:has(.acc-dashboard) { background-attachment: scroll !important; }
   html[data-theme="light"] #appShell:has(.acc-dashboard) {
     background: linear-gradient(180deg,#cce6ff 0,#edf6ff 175px,#f8fbff 370px);
@@ -860,16 +841,48 @@
 
 @media screen and (prefers-reduced-motion: reduce) {
   #appShell .sidebar, #appShell .btn, #appShell .stat-card { transition: none !important; }
+  .water-current, .acc-login-loading span { animation: none !important; }
   #appShell .btn:hover, #appShell .stat-card:hover { transform: none !important; }
 }
 
 @media screen {
   html[data-theme] #loginScreen #loginForm .login-input input { padding-inline: 47px 13px !important; }
-  html[data-theme] #loginScreen #loginForm #loginPassword { padding-inline-end: 53px !important; }
+  html[data-theme] #loginScreen #loginForm :is(#loginPassword,#legacyPassword) { padding-inline-end: 53px !important; }
   html[data-theme] #loginScreen #loginAccountName { background: var(--surface-soft) !important; }
   #loginAccountStatus:empty { display: none; }
   #loginAccountStatus { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
-  #loginError { margin-bottom: 10px; font-size: 14px; color: var(--red); }
+  #loginError {
+    margin: 10px 0;
+    padding: 9px 12px;
+    color: var(--red);
+    background: color-mix(in srgb,var(--card) 93%,var(--red));
+    border: 1px solid color-mix(in srgb,var(--border) 73%,var(--red));
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .acc-login-loading[hidden] { display: none; }
+  .acc-login-loading {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 12px 0 0;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-soft);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .acc-login-loading span {
+    width: 17px;
+    height: 17px;
+    flex: none;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: acc-login-spin .8s linear infinite;
+  }
+  @keyframes acc-login-spin { to { transform: rotate(360deg); } }
   .login-privacy { margin: 15px 0 0; font-size: 14px; color: var(--muted); }
   .login-privacy summary { width: fit-content; margin-inline: auto; color: var(--accent); cursor: pointer; }
   .login-privacy[open] {

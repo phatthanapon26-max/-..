@@ -7,7 +7,7 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,210));
  w.FRESHY_PREVIEW=true;w.FRESHY_CONFIG={mode:'demo'};w.structuredClone=structuredClone;w.setInterval=()=>0;w.scrollTo=()=>{};w.matchMedia=()=>({matches:false,addEventListener(){}});
  loadAppScripts(w, { loadMain: false });
  let source=fs.readFileSync('app.js','utf8');const end=source.lastIndexOf('})();');
- source=source.slice(0,end)+`window.perf={setup(p){window.FRESHY_PREVIEW=false;authIdentity={id:'fixture-auth'};DB.settings.db={mode:'supabase',supabaseUrl:'https://fixture.supabase.co',supabaseKey:'fixture'};installRemote(p,[]);setWriteState('ready');syncViewDirty=false;},block:observeWriteFailure,pause:writePauseMessage,write:dbAdd,login:loginByCode,accept:acceptRemote,db:()=>DB,cache:safeCache,draft:loadDraft,navigate,icons:renderIcons,report:()=>buildDebtorReportHtml('other','all','combined'),capturePayments(fn){markPaid=fn;},open:()=>openModal('<input id="testForm" value="ร่าง">'),close:closeModal};`+source.slice(end);w.eval(source);
+ source=source.slice(0,end)+`window.perf={setup(p){window.FRESHY_PREVIEW=false;authIdentity={id:'fixture-auth'};DB.settings.db={mode:'supabase',supabaseUrl:'https://fixture.supabase.co',supabaseKey:'fixture'};installRemote(p,[]);setWriteState('ready');syncViewDirty=false;},block:observeWriteFailure,pause:writePauseMessage,write:dbAdd,login:loginByIdentifier,accept:acceptRemote,db:()=>DB,cache:safeCache,draft:loadDraft,navigate,icons:renderIcons,report:()=>buildDebtorReportHtml('other','all','combined'),capturePayments(fn){markPaid=fn;},open:()=>openModal('<input id="testForm" value="ร่าง">'),close:closeModal};`+source.slice(end);w.eval(source);
  assert.deepEqual([...w.document.querySelectorAll('#onlineLogin input')].map(field=>field.id),['legacyEmployeeCode','legacyPassword']);
  const employeeCode=w.document.querySelector('#legacyEmployeeCode');
  const password=w.document.querySelector('#legacyPassword');
@@ -15,11 +15,11 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,210));
  password.value='fixture-pass';
  let loginPost;
  w.fetch=async(path,options)=>{loginPost={path,body:JSON.parse(options.body)};return {status:429};};
- await assert.rejects(w.perf.login(),/กรอกรหัสพนักงาน/);
- assert.equal(loginPost,undefined);
- employeeCode.value='1001';
- await assert.rejects(w.perf.login(),/ลองเข้าสู่ระบบหลายครั้ง/);
- assert.deepEqual(loginPost,{path:'/api/login',body:{code:'1001',password:'fixture-pass'}});
+ for(const identifier of ['fixture@example.test','1001','employee-1']){
+  employeeCode.value=identifier;
+  await assert.rejects(w.perf.login(),/ลองเข้าสู่ระบบหลายครั้ง/);
+  assert.deepEqual(loginPost,{path:'/api/login',body:{identifier,password:'fixture-pass'}});
+ }
  const data=w.FreshySync.shared(w.perf.db());
  const staff=data.employees.find(e=>e.role==='staff');data.employees=[staff];data.customers=Array.from({length:1000},(_,i)=>({id:'c'+i,code:'C'+i,name:'ลูกค้าทดสอบ '+i,area:'other',village:'บ้านดอนนกเอี้ยงเก่า',createdBy:staff.id}));
  data.debtors=[{id:'pending',customerId:'c0',customerName:'ลูกค้าทดสอบ 0',area:'other',status:'paid',paymentReviewStatus:'pending',paidBy:staff.id,paidByName:staff.name,paidAt:'2026-10-11T09:00:00Z',debtDate:'2026-10-11',total:30,jugs:2,packs:0}];

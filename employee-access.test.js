@@ -28,5 +28,46 @@
  // The Vercel proxy needs no copied privileged key and rejects staff before forwarding.
  delete process.env.SUPABASE_SERVICE_ROLE_KEY;const C=require('./api/_lib/core');const original=C.authenticate,originalJson=C.json;let forwarded=0;C.authenticate=async(req,admin)=>{assert(admin);if(req.headers.authorization==='Bearer staff')throw new C.HttpError(403,'admin only');};C.json=async(path,o)=>{assert.equal(path,'/functions/v1/freshy-access');assert.equal(o.headers.Authorization,'Bearer '+C.anon);assert.equal(o.headers['x-freshy-authorization'],'Bearer admin');forwarded++;return {ok:true,payload:{}};};
  const proxy=require('./api/employees');const res={statusCode:200,setHeader(){},status(v){this.statusCode=v;return this;},json(v){this.body=v;return this;}};await proxy({method:'POST',headers:{authorization:'Bearer staff'},body},res);assert.equal(res.statusCode,403);assert.equal(forwarded,0);res.statusCode=200;await proxy({method:'POST',headers:{authorization:'Bearer admin'},body},res);assert.equal(res.statusCode,200);assert.equal(forwarded,1);C.authenticate=original;C.json=originalJson;
+ const login=require('./api/login');
+ const managedEmail=employees.find(e=>e.id==='employee-1').email;
+ const administratorId='emp_01234567-89ab-cdef-0123-456789abcdef';
+ let member=true,rateLimited=false;
+ C.json=async (path,options)=>{
+  if(path==='/functions/v1/freshy-access'){
+   const {code}=JSON.parse(options.body);
+   if(rateLimited)throw new C.HttpError(429,'ลองใหม่ภายหลัง');
+   if(code==='1007')return {ok:true,access_token:'code-token',refresh_token:'refresh',email:managedEmail};
+   throw new C.HttpError(401,'รหัสพนักงานไม่ถูกต้อง');
+  }
+  if(path==='/auth/v1/token?grant_type=password'){
+   const {email,password}=JSON.parse(options.body);
+   if(password!=='fixture-password'||![managedEmail,C.config.adminEmail].includes(email))throw new C.HttpError(400,'Invalid login credentials');
+   return {access_token:email===managedEmail?'staff-token':'admin-token',refresh_token:'refresh',user:{email}};
+  }
+  if(path==='/rest/v1/rpc/freshy_access_status'||path==='/rest/v1/rpc/freshy_read'){
+   assert.match(options.headers.Authorization,/^Bearer (staff|admin)-token$/);
+   if(!member)throw new C.HttpError(403,'MEMBER_NOT_FOUND');
+   return path.endsWith('freshy_read')?{actor:{id:administratorId}}:{allowed:true};
+  }
+  throw Error('Unexpected login endpoint');
+ };
+ async function tryLogin(identifier,password='fixture-password'){
+  res.statusCode=200;
+  await login({method:'POST',body:{identifier,password}},res);
+  return {status:res.statusCode,body:res.body};
+ }
+ for(const [identifier,token] of [['1007','code-token'],['employee-1','staff-token'],[managedEmail.toUpperCase(),'staff-token'],[administratorId,'admin-token']]){
+  const result=await tryLogin(identifier);
+  assert.deepEqual(result,{status:200,body:{ok:true,access_token:token,refresh_token:'refresh'}});
+ }
+ assert.equal((await tryLogin('emp_11234567-89ab-cdef-0123-456789abcdef')).status,401);
+ assert.equal((await tryLogin(managedEmail,'wrong')).status,401);
+ member=false;
+ assert.equal((await tryLogin(managedEmail)).status,401);
+ assert.equal((await tryLogin('employee-1')).status,401);
+ rateLimited=true;
+ assert.equal((await tryLogin('1007')).status,429);
+ C.json=originalJson;
+ console.log('Passed: employee code, managed and administrator IDs, account email, password validation, revoked membership and rate limits.');
  console.log('Passed: one-step employee creation, confirmed managed identity, no email confirmation, admin-only setup, no password persistence, idempotent retry, code login, disabled access, pending activation, staff village saves after reset, and no Vercel service key setup. No real account or database was modified.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

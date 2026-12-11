@@ -524,7 +524,7 @@ table.tbl tr:hover td{background:#fafbfd}
 
 </style>
 <link rel="stylesheet" href="ui.css?v=8.0.0"><link rel="stylesheet" href="modern.css?v=8.9.0">
-<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"><link rel="stylesheet" href="acc-theme.css?v=acc-controls-1"><!-- freshy-pwa:start -->
+<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"><link rel="stylesheet" href="acc-theme.css?v=acc-archive-login-1"><!-- freshy-pwa:start -->
 <link rel="manifest" href="/freshy-app/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/freshy-app/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/freshy-app/apple-touch-icon.png">
@@ -541,8 +541,6 @@ table.tbl tr:hover td{background:#fafbfd}
 <main id="loginScreen" aria-labelledby="loginTitle">
   <div class="login-water" aria-hidden="true">
     <span class="water-current water-current-upper"></span><span class="water-current water-current-lower"></span>
-    <span class="glass-drop glass-drop-left"></span><span class="glass-drop glass-drop-right"></span>
-    <span class="glass-drop glass-drop-small"></span>
   </div>
   <div class="theme-picker login-theme">
       <i data-lucide="sun" class="theme-sun" aria-hidden="true"></i>
@@ -556,11 +554,11 @@ table.tbl tr:hover td{background:#fafbfd}
     </div>
   <div class="login-card">
     <div class="login-logo"><img src="/brand-icon.png" alt="โรงน้ำดื่มเฟรชชี่ วอเตอร์" width="64" height="64"></div>
-    <p class="login-brand-name">FRESHY ACC</p>
-    <h1 id="loginTitle" class="display-font">เข้าสู่ระบบจัดการลูกหนี้</h1>
-    <p class="sub">โรงน้ำดื่ม เฟรชชี่ วอเตอร์</p>
-    <form id="loginForm">
-      <div id="deviceLoginFields">
+    <p class="login-brand-name">FRESHY WATER · ACC</p>
+    <h1 id="loginTitle" class="display-font">ระบบจัดการลูกหนี้</h1>
+    <p class="sub">เข้าสู่ระบบสำหรับผู้ดูแลและพนักงาน</p>
+    <form id="loginForm" method="post" action="/api/login">
+      <div id="deviceLoginFields" hidden>
       <div class="field">
         <label for="loginAccountName">ชื่อผู้ใช้</label>
         <div class="login-input"><i data-lucide="user-round" aria-hidden="true"></i><input id="loginAccountName" readonly placeholder="กำลังตรวจสอบบัญชี" aria-describedby="loginAccountStatus"></div>
@@ -571,23 +569,24 @@ table.tbl tr:hover td{background:#fafbfd}
         <div class="login-input">
           <i data-lucide="lock-keyhole" aria-hidden="true"></i>
           <input id="loginPassword" type="password" placeholder="กรอกรหัสผ่าน" autocomplete="current-password" required>
-          <button type="button" id="revealDemoCode" aria-label="แสดงรหัสผ่าน"><i data-lucide="eye" aria-hidden="true"></i></button>
+          <button type="button" id="revealDemoCode" aria-label="แสดงรหัสผ่าน" aria-pressed="false"><i data-lucide="eye" aria-hidden="true"></i></button>
         </div>
       </div>
       </div>
     <div id="onlineLogin" hidden class="login-legacy-fields">
       <div class="field">
-        <label for="legacyEmployeeCode">รหัสพนักงาน</label>
-        <div class="login-input"><i data-lucide="user-round" aria-hidden="true"></i><input id="legacyEmployeeCode" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="กรอกรหัสพนักงาน"></div>
+        <label for="legacyEmployeeCode">รหัสพนักงาน / ID / อีเมล</label>
+        <div class="login-input"><i data-lucide="user-round" aria-hidden="true"></i><input id="legacyEmployeeCode" name="identifier" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="กรอกข้อมูลเข้าสู่ระบบ"></div>
       </div>
       <div class="field">
         <label for="legacyPassword">รหัสผ่าน</label>
-        <div class="login-input"><i data-lucide="lock-keyhole" aria-hidden="true"></i><input id="legacyPassword" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน"></div>
+        <div class="login-input"><i data-lucide="lock-keyhole" aria-hidden="true"></i><input id="legacyPassword" name="password" type="password" autocomplete="current-password" maxlength="1024" placeholder="กรอกรหัสผ่าน"></div>
       </div>
     </div>
       <p id="loginError" role="alert" hidden></p>
-      <button type="submit" class="btn btn-primary btn-block" id="loginBtn"><i data-lucide="log-in"></i> เข้าสู่ระบบ</button>
+      <button type="submit" class="btn btn-primary btn-block" id="loginBtn" disabled><i data-lucide="log-in"></i> เข้าสู่ระบบ</button>
     </form>
+    <p class="acc-login-loading" id="loginLoading" role="status" hidden><span aria-hidden="true"></span> กำลังตรวจสอบการเข้าสู่ระบบ…</p>
     <details id="loginPrivacy" class="login-privacy">
       <summary>การใช้ข้อมูลเมื่อเข้าสู่ระบบ</summary>
       <div id="loginPrivacyPreview">
@@ -674,6 +673,6 @@ table.tbl tr:hover td{background:#fafbfd}
 <script src="deploy-config.js"></script>
 <script src="database-config.js?v=8.5.0"></script>
 <script src="sync.js?v=8.4.0"></script>
-<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=acc-signatures-1"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=acc-desktop-1"></script><script src="daily-debts.js?v=8.8.0"></script><script src="districts.js?v=1"></script><script src="document-signatures.js"></script><script src="signature-page.js"></script><script src="app.js?v=acc-controls-1"></script>
+<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=acc-signatures-1"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=acc-desktop-1"></script><script src="daily-debts.js?v=8.8.0"></script><script src="districts.js?v=1"></script><script src="document-signatures.js"></script><script src="signature-page.js"></script><script src="app.js?v=acc-archive-login-1"></script>
 </body>
 </html>
