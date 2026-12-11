@@ -28,16 +28,27 @@ function labelMobileTables() {
   });
 }
 function bindSearch(input,onValue,render){
- let timer;
- input.addEventListener('input',()=>{
+ let timer,composing=false;
+ const queueSearch=()=>{
   onValue(input.value.trim());clearTimeout(timer);
   timer=setTimeout(()=>{
    if(!input.isConnected)return;
    const focus=document.activeElement===input,start=input.selectionStart,end=input.selectionEnd;
    render();
    const next=document.getElementById(input.id);
-   if(focus&&next){next.focus({preventScroll:true});if(Number.isInteger(start))next.setSelectionRange(start,end);}
+   if(focus&&next&&next!==input){next.focus({preventScroll:true});if(Number.isInteger(start))next.setSelectionRange(start,end);}
   },160);
+ };
+ input.addEventListener('compositionstart',()=>{
+  composing=true;
+  clearTimeout(timer);
+ });
+ input.addEventListener('compositionend',()=>{
+  composing=false;
+  queueSearch();
+ });
+ input.addEventListener('input',event=>{
+  if(!composing&&!event.isComposing)queueSearch();
  });
 }
 function localQr(url){const qr=qrcode(0,'M');qr.addData(url);qr.make();return 'data:image/svg+xml;base64,'+btoa(qr.createSvgTag({cellSize:3,margin:12,scalable:true}));}
@@ -499,7 +510,7 @@ function refreshSyncedView(){
  const anchor=currentPage.startsWith('debtors')?[...document.querySelectorAll('.debtor-card')].map(card=>({id:card.dataset.cid,top:card.getBoundingClientRect().top,bottom:card.getBoundingClientRect().bottom})).find(card=>card.bottom>top):null;
  syncViewDirty=false;refreshUserChip();if(typeof renderNav==='function')renderNav();renderPage();
  if(anchor){const card=[...document.querySelectorAll('.debtor-card')].find(card=>card.dataset.cid===anchor.id);if(card){const shift=card.getBoundingClientRect().top-anchor.top;if(Math.abs(shift)>1)window.scrollTo({top:window.scrollY+shift,behavior:'instant'});}}
- if(focus){const input=$('#'+focus.id);if(input){input.value=focus.value;input.focus({preventScroll:true});if(Number.isInteger(focus.start)&&typeof input.setSelectionRange==='function')input.setSelectionRange(focus.start,focus.end);}}
+ if(focus){const input=$('#'+focus.id);if(input&&input!==active){input.value=focus.value;input.focus({preventScroll:true});if(Number.isInteger(focus.start)&&typeof input.setSelectionRange==='function')input.setSelectionRange(focus.start,focus.end);}}
 }
 
 function quarantineSyncChange(change,message){
@@ -1242,17 +1253,9 @@ function debtorRowsHtml(list){return list.map(d=>{
 function renderDebtors(area){
   const extraDistricts = area === 'extra' ? districtsOutsideMain() : [];
   if (area === 'extra' && !extraDistricts.includes(extraDebtDistrict)) extraDebtDistrict = extraDistricts[0] || '';
-  const tone=area==='nai'?'tone-blue':'tone-orange';
-  let rows=scopeRows(DB.debtors).filter(d=>inDebtRegion(d,area)&&d.status==='unpaid');
-  // filter
   const villages = area==='nai' ? [] : villageNamesFor(area);
   if (area!=='nai' && !villages.includes(debtorFilter[area])) debtorFilter[area] = 'all';
   const f=debtorFilter[area];
-  if(f!=='all')rows=rows.filter(d=>villageFilterMatches(d,area,f));
-  if(debtorSearch)rows=rows.filter(d=>matchesDebtSearch(d,debtorSearch));
-  // group by customer
-  const groups={};
-  rows.forEach(d=>{(groups[d.customerId]=groups[d.customerId]||[]).push(d);});
   const filterChips=area==='nai'
     ?['all|ทั้งหมด','7|หมู่ที่ 7','16|หมู่ที่ 16']
     :null;
@@ -1260,6 +1263,49 @@ function renderDebtors(area){
     '<select id="debtorVillageFilter" aria-label="กรองหมู่บ้าน"><option value="all">ทุกหมู่บ้าน</option>'+villages.map(name=>'<option value="'+esc(name)+'"'+(f===name?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select>';
   const emailBtn=canEmail()?'<button class="btn btn-ghost btn-sm" id="emailReportBtn"><i data-lucide="mail"></i> ส่งรายงานทางอีเมล</button>':'';
   const printBtn=canPrint()?'<button class="btn btn-ghost btn-sm" id="printReportBtn"><i data-lucide="printer"></i> ปริ้น A4 / PDF</button>':'';
+  const content=$('#pageContent');
+  // Keep the focused input mounted through search results and live data updates.
+  if(content.firstElementChild?.dataset.debtorRegion!==area){
+    const tone=area==='nai'?'tone-blue':'tone-orange';
+    content.innerHTML=`
+      <div class="${tone}" data-debtor-region="${area}">
+        <div class="page-head"><h2></h2><div class="actions"></div></div>
+        <div class="toolbar">
+          <div class="search-box"><i data-lucide="search"></i><input id="debtorSearch" aria-label="ค้นหาลูกหนี้หรือหมู่บ้าน" placeholder="ค้นหาชื่อลูกหนี้หรือหมู่บ้าน…" value="${esc(debtorSearch)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+          ${area==='extra'?'<select id="extraDebtDistrict" aria-label="เลือกอำเภอ"></select>':''}
+          <div class="filter-chips"></div>
+        </div>
+        <div class="debtor-cards"></div>
+        <div class="pager"><button class="btn btn-ghost btn-sm" id="debtPrev">ก่อนหน้า</button><span id="debtResultCount" role="status"></span><button class="btn btn-ghost btn-sm" id="debtNext">ถัดไป</button></div>
+      </div>`;
+    bindSearch($('#debtorSearch'),value=>{debtorSearch=value;debtorPage[area]=0;},()=>renderDebtorResults(area));
+    $('#debtPrev').onclick=()=>{debtorPage[area]--;renderDebtorResults(area);};
+    $('#debtNext').onclick=()=>{debtorPage[area]++;renderDebtorResults(area);};
+    $('#extraDebtDistrict')?.addEventListener('change', event => {
+      extraDebtDistrict = event.target.value; debtorFilter.extra = 'all'; debtorPage.extra = 0; renderDebtors('extra');
+    });
+  }
+  $('#pageContent .page-head h2').textContent='ลูกหนี้ค้างชำระ '+regionTitle(area);
+  $('#pageContent .page-head .actions').innerHTML=`<button class="btn btn-gold btn-sm" id="addDebtorBtn"><i data-lucide="plus"></i> เพิ่มรายการลูกหนี้</button>${printBtn}${emailBtn}`;
+  $('#addDebtorBtn').onclick=()=>openAddDebtor(area);
+  if(printBtn)$('#printReportBtn').onclick=()=>openPrintOptions(area);
+  if(emailBtn)$('#emailReportBtn').onclick=()=>openEmailReport(area);
+  if(area==='extra')$('#extraDebtDistrict').innerHTML=extraDistricts.map(d=>'<option value="'+esc(d)+'"'+(d===extraDebtDistrict?' selected':'')+'>'+esc(d||'รอระบุอำเภอ')+'</option>').join('');
+  $('#pageContent .filter-chips').innerHTML=chipsHtml;
+  $('#debtorVillageFilter')?.addEventListener('change', event => {
+    debtorFilter[area] = event.target.value; debtorPage[area] = 0; renderDebtors(area);
+  });
+  content.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{debtorFilter[area]=b.dataset.f;debtorPage[area]=0;renderDebtors(area);});
+  attachCsv();updateSyncNotice();
+  renderDebtorResults(area);
+}
+function renderDebtorResults(area){
+  let rows=scopeRows(DB.debtors).filter(d=>inDebtRegion(d,area)&&d.status==='unpaid');
+  const f=debtorFilter[area];
+  if(f!=='all')rows=rows.filter(d=>villageFilterMatches(d,area,f));
+  if(debtorSearch)rows=rows.filter(d=>matchesDebtSearch(d,debtorSearch));
+  const groups={};
+  rows.forEach(d=>{(groups[d.customerId]=groups[d.customerId]||[]).push(d);});
   let cardsHtml=''; let idx=0;
   const pageSize=window.matchMedia('(max-width:768px)').matches?10:30;
   const ids=Object.keys(groups),pages=Math.max(1,Math.ceil(ids.length/pageSize));debtorPage[area]=Math.min(debtorPage[area],pages-1);const customerMap=new Map(DB.customers.map(c=>[c.id,c]));
@@ -1282,36 +1328,16 @@ function renderDebtors(area){
       ${rowPager}<div class="dc-foot"><span>รวม <b>${tj}</b> ถัง</span><span><b>${tp}</b> แพ็ค</span><span class="total">ค้างทั้งหมด ${fmtN(tt)} บาท</span><span style="width:100%;font-size:11px;color:var(--muted);margin-top:4px;border-top:1px dashed var(--border);padding-top:6px">บันทึกล่าสุดโดย <b>${esc(creator)}</b> · ${thDateTimeSec(latest.createdAt)}</span></div>
     </div>`;
   });
-  if(!cardsHtml)cardsHtml='<div class="empty-state"><i data-lucide="party-popper"></i><p>ไม่มีลูกหนี้ค้างชำระในหมวดนี้</p></div>';
-  $('#pageContent').innerHTML=`
-  <div class="${tone}">
-    <div class="page-head"><h2>ลูกหนี้ค้างชำระ ${esc(regionTitle(area))}</h2>
-      <div class="actions"><button class="btn btn-gold btn-sm" id="addDebtorBtn"><i data-lucide="plus"></i> เพิ่มรายการลูกหนี้</button>${printBtn}${emailBtn}</div></div>
-    <div class="toolbar">
-      <div class="search-box"><i data-lucide="search"></i><input id="debtorSearch" aria-label="ค้นหาลูกหนี้หรือหมู่บ้าน" placeholder="ค้นหาชื่อลูกหนี้หรือหมู่บ้าน…" value="${esc(debtorSearch)}"><div class="search-suggest hidden" id="searchSuggest"></div></div>
-      ${area==='extra'?'<select id="extraDebtDistrict" aria-label="เลือกอำเภอ">'+extraDistricts.map(d=>'<option value="'+esc(d)+'"'+(d===extraDebtDistrict?' selected':'')+'>'+esc(d||'รอระบุอำเภอ')+'</option>').join('')+'</select>':''}
-      <div class="filter-chips">${chipsHtml}</div>
-    </div>
-    <div class="debtor-cards">${cardsHtml}</div><div class="pager"><button class="btn btn-ghost btn-sm" id="debtPrev" ${debtorPage[area]===0?'disabled':''}>ก่อนหน้า</button><span>หน้า ${debtorPage[area]+1} / ${pages} · ${ids.length} ลูกหนี้</span><button class="btn btn-ghost btn-sm" id="debtNext" ${debtorPage[area]>=pages-1?'disabled':''}>ถัดไป</button></div>
-  </div>`;
-  $('#extraDebtDistrict')?.addEventListener('change', event => {
-    extraDebtDistrict = event.target.value; debtorFilter.extra = 'all'; debtorPage.extra = 0; renderDebtors('extra');
-  });
-  $('#debtorVillageFilter')?.addEventListener('change', event => {
-    debtorFilter[area] = event.target.value; debtorPage[area] = 0; renderDebtors(area);
-  });
-  $('#pageContent').querySelectorAll('.customerPhoneEdit').forEach(button=>button.onclick=()=>openCustomerPhone(button.dataset.cid));
-  $('#pageContent').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{debtorFilter[area]=b.dataset.f;debtorPage[area]=0;renderDebtors(area);}));
-  const si=$('#debtorSearch'); const sug=$('#searchSuggest');
-  bindSearch(si,value=>{debtorSearch=value;debtorPage[area]=0;},()=>renderDebtors(area));
-  $('#pageContent').querySelectorAll('.debtorDocument').forEach(button=>button.onclick=()=>openPrintOptions(area,button.dataset.cid));
-  $('#debtPrev').onclick=()=>{debtorPage[area]--;renderDebtors(area);attachCsv();};$('#debtNext').onclick=()=>{debtorPage[area]++;renderDebtors(area);attachCsv();};
-  $('#addDebtorBtn').addEventListener('click',()=>openAddDebtor(area));
-  $('#pageContent .debtor-cards').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.classList.contains('mobileDebtActions')){openMobileDebtActions(b.dataset.id);return;}if(b.classList.contains('editAdminDebt')){openEditAdminDebt(b.dataset.id);return;}if(b.classList.contains('deleteAdminDebt')){openDeleteAdminDebt(b.dataset.id);return;}if(b.classList.contains('payOne')){markPaid(b.dataset.id);return;}if(!b.matches('.debtRowsPrev,.debtRowsNext')||b.disabled)return;const cid=b.dataset.cid,list=groups[cid],card=b.closest('.debtor-card'),pages=Math.ceil(list.length/DEBT_ROWS_PER_PAGE);const page=Math.max(0,Math.min(pages-1,debtorRowPages[cid]+(b.classList.contains('debtRowsNext')?1:-1)));debtorRowPages[cid]=page;card.querySelector('tbody').innerHTML=debtorRowsHtml(list.slice(page*DEBT_ROWS_PER_PAGE,(page+1)*DEBT_ROWS_PER_PAGE));card.querySelector('.debt-row-range').textContent='รายการ '+(page*DEBT_ROWS_PER_PAGE+1)+'–'+Math.min((page+1)*DEBT_ROWS_PER_PAGE,list.length)+' / '+list.length;card.querySelector('.debtRowsPrev').disabled=page===0;card.querySelector('.debtRowsNext').disabled=page===pages-1;renderIcons();};
-  $('#pageContent').querySelectorAll('.payAll').forEach(b=>b.addEventListener('click',()=>markPaid(groups[b.dataset.cid].filter(d=>FreshyPayments.canReceive(d,me())).map(d=>d.id))));
-  if(printBtn)$('#printReportBtn').addEventListener('click',()=>openPrintOptions(area));
-  if(emailBtn)$('#emailReportBtn').addEventListener('click',()=>openEmailReport(area));
-  attachCsv();updateSyncNotice();
+  const cards=$('#pageContent .debtor-cards');
+  const emptyMessage=debtorSearch?'ไม่พบลูกหนี้ตามคำค้น':'ไม่มีลูกหนี้ค้างชำระในหมวดนี้';
+  cards.innerHTML=cardsHtml||`<div class="empty-state"><i data-lucide="party-popper"></i><p>${emptyMessage}</p></div>`;
+  $('#debtPrev').disabled=debtorPage[area]===0;
+  $('#debtNext').disabled=debtorPage[area]>=pages-1;
+  $('#debtResultCount').textContent=`หน้า ${debtorPage[area]+1} / ${pages} · ${ids.length} ลูกหนี้`;
+  cards.querySelectorAll('.customerPhoneEdit').forEach(button=>button.onclick=()=>openCustomerPhone(button.dataset.cid));
+  cards.querySelectorAll('.debtorDocument').forEach(button=>button.onclick=()=>openPrintOptions(area,button.dataset.cid));
+  cards.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.classList.contains('mobileDebtActions')){openMobileDebtActions(b.dataset.id);return;}if(b.classList.contains('editAdminDebt')){openEditAdminDebt(b.dataset.id);return;}if(b.classList.contains('deleteAdminDebt')){openDeleteAdminDebt(b.dataset.id);return;}if(b.classList.contains('payOne')){markPaid(b.dataset.id);return;}if(!b.matches('.debtRowsPrev,.debtRowsNext')||b.disabled)return;const cid=b.dataset.cid,list=groups[cid],card=b.closest('.debtor-card'),pages=Math.ceil(list.length/DEBT_ROWS_PER_PAGE);const page=Math.max(0,Math.min(pages-1,debtorRowPages[cid]+(b.classList.contains('debtRowsNext')?1:-1)));debtorRowPages[cid]=page;card.querySelector('tbody').innerHTML=debtorRowsHtml(list.slice(page*DEBT_ROWS_PER_PAGE,(page+1)*DEBT_ROWS_PER_PAGE));card.querySelector('.debt-row-range').textContent='รายการ '+(page*DEBT_ROWS_PER_PAGE+1)+'–'+Math.min((page+1)*DEBT_ROWS_PER_PAGE,list.length)+' / '+list.length;card.querySelector('.debtRowsPrev').disabled=page===0;card.querySelector('.debtRowsNext').disabled=page===pages-1;renderIcons();};
+  cards.querySelectorAll('.payAll').forEach(b=>b.onclick=()=>markPaid(groups[b.dataset.cid].filter(d=>FreshyPayments.canReceive(d,me())).map(d=>d.id)));
   renderIcons();
 }
 async function markPaid(value){
