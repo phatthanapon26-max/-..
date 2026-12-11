@@ -1184,19 +1184,48 @@
   }
   #appShell #pageContent .debt-desktop .debt-detail-table td:last-child .desktopDebtActions .btn { width: auto !important; }
   #appShell #pageContent .debt-header-actions { justify-content: flex-start; }
-  #appShell #pageContent .debt-compact .debt-detail-table th:first-child { width: 54px !important; }
-  #appShell #pageContent .debt-compact .debt-detail-table th:nth-child(2) { width: 24px !important; }
-  #appShell #pageContent .debt-compact .debt-detail-table th:nth-child(3) { width: 30px !important; }
-  #appShell #pageContent .debt-compact .debt-detail-table th:is(:nth-child(4),:nth-child(5),:nth-child(6)) { width: auto !important; }
-  #appShell #pageContent .debt-compact .debt-detail-table th:last-child { width: 104px !important; text-align: center !important; }
-  #appShell #pageContent .debt-compact .debt-detail-table td:last-child { padding: 2px !important; }
-  #appShell #pageContent .debt-compact .debt-row-actions { justify-content: center; gap: 2px; }
+  #appShell #pageContent .debt-compact .debtor-card .tbl-scroll {
+    overflow-x: auto !important;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+  #appShell #pageContent .debt-compact .debt-detail-table {
+    min-width: 510px !important;
+    max-width: none !important;
+    table-layout: auto !important;
+    border-collapse: separate !important;
+    border-spacing: 0;
+  }
+  #appShell #pageContent .debt-compact .debt-detail-table :is(th,td) {
+    padding: 7px 8px !important;
+    border-width: 0 1px 1px 0 !important;
+    font-size: 13px !important;
+    white-space: nowrap !important;
+  }
+  #appShell #pageContent .debt-compact .debt-detail-table th { width: auto !important; }
+  #appShell #pageContent .debt-compact .debt-detail-table td b { font-size: inherit !important; }
+  #appShell #pageContent .debt-compact .debt-detail-table :is(th,td):last-child {
+    position: sticky !important;
+    inset-inline-end: 0;
+    z-index: 1;
+    border-inline-start-width: 1px !important;
+    border-inline-end-width: 0 !important;
+    padding: 3px 5px !important;
+    text-align: center !important;
+    background-color: var(--card) !important;
+  }
+  #appShell #pageContent .debt-compact .debt-detail-table th:last-child,
+  #appShell #pageContent .debt-compact .debt-detail-table tr:nth-child(even) td:last-child {
+    background-color: var(--surface-soft) !important;
+  }
+  #appShell #pageContent .debt-compact .debt-detail-table th:last-child { width: 118px !important; }
+  #appShell #pageContent .debt-compact .debt-row-actions { justify-content: center; gap: 3px; }
   #appShell #pageContent .debt-compact .debt-row-actions .btn { min-height: 44px !important; }
   #appShell #pageContent .debt-compact .debt-row-actions .payOne {
     width: auto !important;
     min-width: 44px !important;
-    padding-inline: 4px !important;
-    font-size: 11px !important;
+    padding-inline: 6px !important;
+    font-size: 12px !important;
   }
   #appShell #pageContent .debt-compact .debt-row-actions .debt-row-option { width: 44px; }
 }
