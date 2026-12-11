@@ -43,7 +43,7 @@ async function verifyFlush(){
   if(loseResponse){loseResponse=false;return {error:{message:'TimeoutError: signal timed out'}};}
   return {data:{actor:{id:'admin'},data:S.clone(database)}};
  }};
- const env={...context,DB:{settings:{db:{mode:'supabase'}}},remoteBase:null,remoteSettings:null,authIdentity:{id:'user'},syncPromise:null,syncReadPromise:null,syncIssues:[],syncViewDirty:false,lastSyncAt:0,updateSyncNotice:()=>{},refreshSyncedView:()=>{},syncBusy:false,syncBlocked:false,syncRetryCount:0,syncRetryTimer:null,supaCfg:()=>({url:'test'}),authFor:()=>client,setStatus:()=>{},toast:()=>{},broadcastOnlineChange:()=>{},clearTimeout:()=>{},setTimeout:()=>0};
+ const env={...context,requireWritable(){},writePauseMessage:()=>'',observeWriteFailure(){},DB:{settings:{db:{mode:'supabase'}}},remoteBase:null,remoteSettings:null,authIdentity:{id:'user'},syncPromise:null,syncReadPromise:null,syncIssues:[],syncViewDirty:false,lastSyncAt:0,updateSyncNotice:()=>{},refreshSyncedView:()=>{},syncBusy:false,syncBlocked:false,syncRetryCount:0,syncRetryTimer:null,supaCfg:()=>({url:'test'}),authFor:()=>client,setStatus:()=>{},toast:()=>{},broadcastOnlineChange:()=>{},clearTimeout:()=>{},setTimeout:()=>0};
  vm.createContext(env);vm.runInContext(install,env);
  vm.runInContext(app.slice(app.indexOf('async function rpc('),app.indexOf('async function supabaseFetch(')),env);
  vm.runInContext(app.slice(app.indexOf('async function flushOnline('),app.indexOf('function supabasePush(')),env);

@@ -524,7 +524,7 @@ table.tbl tr:hover td{background:#fafbfd}
 
 </style>
 <link rel="stylesheet" href="ui.css?v=8.0.0"><link rel="stylesheet" href="modern.css?v=8.9.0">
-<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"><link rel="stylesheet" href="acc-theme.css?v=acc-desktop-1"><!-- freshy-pwa:start -->
+<link rel="stylesheet" href="report.css?v=8.11.0-invoice"><link rel="stylesheet" href="fresh-ui.css?v=8.11.2-compact-desktop-r2"><link rel="stylesheet" href="invoice.css?v=8.15.2"><link rel="stylesheet" href="acc-theme.css?v=acc-controls-1"><!-- freshy-pwa:start -->
 <link rel="manifest" href="/freshy-app/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="/freshy-app/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/freshy-app/apple-touch-icon.png">
@@ -575,7 +575,16 @@ table.tbl tr:hover td{background:#fafbfd}
         </div>
       </div>
       </div>
-    <div id="onlineLogin" hidden class="login-legacy-fields"><div class="field"><label for="legacyEmployeeCode">รหัสพนักงาน</label><input id="legacyEmployeeCode" autocomplete="username" placeholder="เช่น 7716"></div><p id="legacyEmailHint" class="login-email-hint">กรอกรหัสพนักงาน ระบบจะเลือกบัญชีให้</p><details class="login-email-alternative"><summary>ใช้อีเมลแทนรหัสพนักงาน</summary><div class="field"><label for="legacyEmail">อีเมลบัญชี</label><input id="legacyEmail" type="email" autocomplete="username"></div></details><div class="field"><label for="legacyPassword">รหัสผ่าน</label><input id="legacyPassword" type="password" autocomplete="current-password"></div></div>
+    <div id="onlineLogin" hidden class="login-legacy-fields">
+      <div class="field">
+        <label for="legacyEmployeeCode">รหัสพนักงาน</label>
+        <div class="login-input"><i data-lucide="user-round" aria-hidden="true"></i><input id="legacyEmployeeCode" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="กรอกรหัสพนักงาน"></div>
+      </div>
+      <div class="field">
+        <label for="legacyPassword">รหัสผ่าน</label>
+        <div class="login-input"><i data-lucide="lock-keyhole" aria-hidden="true"></i><input id="legacyPassword" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน"></div>
+      </div>
+    </div>
       <p id="loginError" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary btn-block" id="loginBtn"><i data-lucide="log-in"></i> เข้าสู่ระบบ</button>
     </form>
@@ -627,6 +636,7 @@ table.tbl tr:hover td{background:#fafbfd}
     <header class="topbar">
       <button class="menu-toggle" id="menuToggle" aria-label="เปิดเมนูด้านข้าง" aria-controls="sidebar" aria-expanded="false"><i data-lucide="menu"></i></button>
       <div class="page-title" id="pageTitle"><i data-lucide="layout-dashboard"></i> ภาพรวมระบบ</div>
+      <p id="writeStatus" class="write-status" role="status" aria-live="polite" hidden></p>
       <div id="desktopShellTools"></div>
     </header>
     <main class="content" id="pageContent"></main>
@@ -664,6 +674,6 @@ table.tbl tr:hover td{background:#fafbfd}
 <script src="deploy-config.js"></script>
 <script src="database-config.js?v=8.5.0"></script>
 <script src="sync.js?v=8.4.0"></script>
-<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=acc-signatures-1"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=acc-desktop-1"></script><script src="daily-debts.js?v=8.8.0"></script><script src="districts.js?v=1"></script><script src="document-signatures.js"></script><script src="signature-page.js"></script><script src="app.js?v=acc-desktop-1"></script>
+<script src="data-tools.js?v=8.1.0"></script><script src="invoice.js?v=acc-signatures-1"></script><script src="features.js?v=8.15.2-invoice-consistency"></script><script src="payments.js?v=8.4.0"></script><script src="vendor/qrcode.js"></script><script src="dashboard.js?v=acc-desktop-1"></script><script src="daily-debts.js?v=8.8.0"></script><script src="districts.js?v=1"></script><script src="document-signatures.js"></script><script src="signature-page.js"></script><script src="app.js?v=acc-controls-1"></script>
 </body>
 </html>

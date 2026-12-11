@@ -67,6 +67,22 @@
   body { background: var(--glass-page) fixed !important; }
   #appShell .main { background: transparent !important; }
   #appShell .marquee, #desktopShellTools:empty { display: none !important; }
+  #writeStatus[hidden] { display: none !important; }
+  #appShell .topbar:has(#writeStatus:not([hidden])) { flex-wrap: wrap; }
+  #writeStatus {
+    order: 2;
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 6px 10px;
+    border-inline-start: 3px solid var(--red);
+    border-radius: 6px;
+    background: var(--surface-soft);
+    color: var(--red);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  #writeStatus[data-state="checking"] { color: var(--text); border-color: var(--accent); }
+  [data-write-paused] { opacity: .62; cursor: not-allowed !important; }
   #appShell .content {
     width: 100%;
     max-width: 1420px !important;
@@ -387,6 +403,42 @@
     color: var(--text) !important;
     border-color: var(--border) !important;
   }
+  :is(#appShell,#modalBox) .btn.debt-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px 9px;
+    border-radius: 9px !important;
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  :is(#appShell,#modalBox) .debt-action svg { width: 14px; height: 14px; flex-shrink: 0; }
+  :is(#appShell,#modalBox) .btn.debt-action-edit {
+    background: var(--card) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+  }
+  :is(#appShell,#modalBox) .btn.debt-action-delete {
+    background: color-mix(in srgb,var(--card) 91%,var(--red)) !important;
+    color: var(--red) !important;
+    border: 1px solid color-mix(in srgb,var(--border) 65%,var(--red)) !important;
+  }
+  :is(#appShell,#modalBox) .btn.debt-action-pay {
+    background: var(--surface-soft) !important;
+    color: var(--accent) !important;
+    border: 1px solid color-mix(in srgb,var(--border) 55%,var(--accent)) !important;
+  }
+  #appShell .btn.debt-action-pay-all {
+    background: #1c55bb !important;
+    color: #fff !important;
+    border: 1px solid #174ba8 !important;
+  }
+  :is(#appShell,#modalBox) .btn.debt-action:hover:not(:disabled):not([aria-disabled="true"]) { border-color: currentColor !important; }
   #appShell .tabs .tab.active, #appShell .chart-ranges button[aria-pressed="true"] {
     background: var(--glass-brand) !important;
     color: #fff !important;
