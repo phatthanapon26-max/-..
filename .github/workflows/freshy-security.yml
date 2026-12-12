@@ -1,0 +1,68 @@
+name: Freshy Security Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freshy-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Syntax and npm dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            node --check "./$file"
+          done < <(git ls-files -z '*.js' '*.mjs' '*.cjs')
+      - name: Audit declared npm dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f package.json ]]; then
+            echo "::error::No root package.json. Select the checker for this project before requiring a pass."
+            exit 1
+          fi
+          if [[ ! -f package-lock.json && ! -f npm-shrinkwrap.json ]]; then
+            echo "::error::No npm lockfile. Commit the project's lockfile or configure its package-manager audit."
+            exit 1
+          fi
+          audit_result="$RUNNER_TEMP/freshy-audit.json"
+          audit_exit=0
+          npm audit --ignore-scripts --audit-level=high --json > "$audit_result" 2>/dev/null || audit_exit=$?
+          node --input-type=module - "$audit_result" "$audit_exit" <<'JS'
+          import { readFileSync } from 'node:fs'
+          try {
+            const { metadata, error } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+            const { high, critical } = metadata?.vulnerabilities ?? {}
+            if (error || !Number.isSafeInteger(high) || !Number.isSafeInteger(critical)) throw new Error()
+            if (high || critical) {
+              console.error('::error::Dependency audit detected findings at high or critical severity.')
+              process.exitCode = 1
+            } else if (process.argv[3] !== '0') {
+              throw new Error()
+            } else {
+              console.log('Dependency audit passed the high-severity threshold.')
+            }
+          } catch {
+            console.error('::error::Dependency audit could not produce a verified result.')
+            process.exitCode = 1
+          }
+          JS
