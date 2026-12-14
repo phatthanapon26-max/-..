@@ -15,16 +15,16 @@ concurrency:
 
 jobs:
   review:
-    name: Syntax and npm dependency audit
+    name: Syntax, isolated regression tests and npm audit
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 22
+          node-version: 24
       - name: Check JavaScript syntax
         shell: bash
         run: |
@@ -32,7 +32,33 @@ jobs:
           while IFS= read -r -d '' file; do
             node --check "./$file"
           done < <(git ls-files -z '*.js' '*.mjs' '*.cjs')
+      - name: Install locked dependencies without lifecycle scripts
+        run: |
+          set -euo pipefail
+          if ! npm ci --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/acc-install.log" 2>&1; then
+            echo "::error::Locked dependency installation failed. Diagnose privately."
+            exit 1
+          fi
+      - name: Build and run ACC regression tests without external network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_home="$(mktemp -d "$RUNNER_TEMP/acc-test-home.XXXXXX")"
+          # Isolate network before executing repository/dependency code.
+          # Only synthetic fixtures and in-process PGlite may be used.
+          # Preserve no CI token or production environment variables.
+          if ! sudo unshare --net -- /bin/bash -euc '
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs \
+              /usr/bin/env -i PATH="$3" HOME="$4" CI=true TZ=Asia/Bangkok \
+              /bin/bash --noprofile --norc -euo pipefail -c "npm run build && npm test"
+          ' acc-isolation "$(id -u)" "$(id -g)" "$PATH" "$test_home" > "$RUNNER_TEMP/acc-regression.log" 2>&1; then
+            echo "::error::ACC build, regression tests, or required isolation failed. Diagnose privately; no release."
+            exit 1
+          fi
+          echo "ACC build and complete npm test script passed in an isolated network namespace."
       - name: Audit declared npm dependencies
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
