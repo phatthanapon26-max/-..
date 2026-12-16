@@ -143,7 +143,7 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,210));
  let completeWrite;
  w.perf.recordSave(async (name,body)=>{
   requests.push({name,body:structuredClone(body)});
-  if(name==='freshy_customer_code')return 'C2004';
+  if(name==='freshy_customer_code_v2')return 'C2004';
   assert.equal(name,'freshy_apply');
   await new Promise(resolve=>{completeWrite=resolve;});
   saved.data=w.FreshySync.overlay(saved.data,body.changes);
@@ -185,7 +185,7 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,210));
  save.click();
  save.click();
  await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(requests.map(request=>request.name),['freshy_customer_code','freshy_apply']);
+ assert.deepEqual(requests.map(request=>request.name),['freshy_customer_code_v2','freshy_apply']);
  const changes=requests[1].body.changes;
  assert.equal(changes.filter(change=>change.collection==='customers').length,1);
  assert.equal(changes.filter(change=>change.collection==='audit').length,2);
