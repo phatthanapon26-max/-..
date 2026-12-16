@@ -30,7 +30,7 @@ test('released code never attributes new owner legacy sale to old archived custo
 function apiMock({admin=true,valid=true,action='archive'}={}){
  let calls=[],response={};
  const fake={noStore(){},HttpError:class extends Error{constructor(status,message){super(message);this.status=status;}},authenticate:async(req,needAdmin)=>{calls.push('auth');if(!admin)throw new fake.HttpError(403,'forbidden');return {actor:{id:'admin-1',email:'test@example.invalid',role:'admin'},data:{}};},anon:'fake-public',serviceHeaders:()=>({Authorization:'test-service'}),json:async(path,options)=>{calls.push(path);if(path.includes('/token?')){if(!valid)throw Error('bad password');return {access_token:'mock-token'};}if(path.includes('/logout'))return {};if(path.includes('freshy_review_customer_duplicate')){assert.equal(options.headers.Authorization,'test-service');const payload=JSON.parse(options.body);assert.equal(payload.actor_id,'admin-1');assert.equal(payload.review_action,action);assert.equal('password' in payload,false);return {action,recycled:false};}throw Error('unexpected');},fail:(res,e)=>res.status(e.status||502).json({ok:false})};
- const sandbox={module:{exports:{}},require:()=>fake,URL};vm.runInNewContext(fs.readFileSync(__dirname+'/api/customer-duplicates.js','utf8'),sandbox);
+ const sandbox={module:{exports:{}},require:(name)=>name==='./_lib/customer-history'?require(name.replace('./_lib','./api/_lib')):fake,URL};vm.runInNewContext(fs.readFileSync(__dirname+'/api/customer-duplicates.js','utf8'),sandbox);
  const req={method:'POST',headers:{host:'test.example.invalid',authorization:'Bearer current'},body:{action,sourceId:'a',keepId:'b',password:'mock',expectedSource:{id:'a'},expectedKeep:{id:'b'},expectedRevision:''}};
  const res={status(n){response.status=n;return this;},json(v){response.body=v;return this;}};
  return {run:async()=>{await sandbox.module.exports(req,res);return {calls,response};},req};
@@ -47,4 +47,18 @@ test('restore accepts archived source alone and does not require a second custom
 test('wrong password rejects restore without write',async()=>{
  const m=apiMock({action:'restore',valid:false});delete m.req.body.keepId;delete m.req.body.expectedKeep;
  const {calls,response}=await m.run();assert.equal(response.status,422);assert.equal(calls.some(x=>x.includes('freshy_review')),false);
+});
+
+test('encrypted archive proof checks GCM integrity, row identity and customer linkage',()=>{
+ const crypto=require('node:crypto'),{historyProof}=require('./api/_lib/customer-history');
+ const secret='fixture-not-production',id='fixture-archive',record={id:'fixture-debt',customerId:'fixture-customer',customerCode:'C123',total:50};
+ const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',crypto.createHash('sha256').update(secret).digest(),iv);
+ cipher.setAAD(Buffer.from(id));
+ const data=Buffer.concat([cipher.update(JSON.stringify({record}),'utf8'),cipher.final()]);
+ const row={id,originalId:record.id,type:'deleted-debt',encrypted:{v:1,iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),data:data.toString('base64')}};
+ assert.deepEqual(historyProof([row],secret),[{archiveId:id,encrypted:row.encrypted,record}]);
+ assert.deepEqual(historyProof([row],'incorrect'),[]);
+ assert.deepEqual(historyProof([{...row,originalId:'another'}],secret),[]);
+ assert.deepEqual(historyProof([{...row,id:'tampered'}],secret),[]);
+ assert.deepEqual(historyProof([row],''),[]);
 });

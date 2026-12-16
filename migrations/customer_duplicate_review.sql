@@ -2,6 +2,43 @@
 -- preserve all historical records and recycle only unused standard codes.
 -- Do not run against production until verified with the actual schema and backup.
 begin;
+-- This private reference index contains no names, amounts or plaintext records.
+-- Entries are valid only for the exact ciphertext currently in the debt archive.
+create schema if not exists freshy_duplicate_private;
+revoke all on schema freshy_duplicate_private from public,anon,authenticated;
+grant usage on schema freshy_duplicate_private to service_role;
+create table if not exists freshy_duplicate_private.history_index(
+ archive_id text primary key, ciphertext_hash bytea not null,
+ customer_id text, customer_code text, record_hash bytea not null
+);
+alter table freshy_duplicate_private.history_index enable row level security;
+revoke all on table freshy_duplicate_private.history_index from public,anon,authenticated;
+grant select,insert,update on table freshy_duplicate_private.history_index to service_role;
+create or replace function public.freshy_refresh_customer_history_proof(proof jsonb)
+returns void language plpgsql security invoker set search_path=pg_catalog,public as $$
+declare item jsonb; archive_record jsonb; debt_record jsonb;
+begin
+ if proof is null then return; end if;
+ if jsonb_typeof(proof)<>'array' or jsonb_array_length(proof)>2500 then raise exception 'INVALID_HISTORY_PROOF'; end if;
+ perform pg_advisory_xact_lock(7248219);
+ for item in select x from jsonb_array_elements(proof) x loop
+  debt_record:=item->'record';
+  select x into archive_record from public.freshy_store s,jsonb_array_elements(s.value) x
+   where s.key='sentEmails' and x->>'type'='deleted-debt' and x->>'id'=item->>'archiveId'
+     and x->'encrypted'=item->'encrypted';
+  if archive_record is null or jsonb_typeof(debt_record) is distinct from 'object'
+   or debt_record->>'id' is distinct from archive_record->>'originalId'
+   or nullif(debt_record->>'id','') is null
+   or (nullif(debt_record->>'customerId','') is null and nullif(debt_record->>'customerCode','') is null) then continue; end if;
+  insert into freshy_duplicate_private.history_index(archive_id,ciphertext_hash,customer_id,customer_code,record_hash)
+  values(archive_record->>'id',sha256(convert_to((archive_record->'encrypted')::text,'UTF8')),
+   nullif(debt_record->>'customerId',''),nullif(debt_record->>'customerCode',''),sha256(convert_to(debt_record::text,'UTF8')))
+  on conflict(archive_id) do update set ciphertext_hash=excluded.ciphertext_hash,customer_id=excluded.customer_id,customer_code=excluded.customer_code,record_hash=excluded.record_hash;
+ end loop;
+end $$;
+revoke all on function public.freshy_refresh_customer_history_proof(jsonb) from public,anon,authenticated;
+grant execute on function public.freshy_refresh_customer_history_proof(jsonb) to service_role;
+
 create or replace function public.freshy_customer_has_history(cid text, customer_code text)
 returns boolean language sql stable set search_path=pg_catalog,public as $$
  select exists(
@@ -10,9 +47,15 @@ returns boolean language sql stable set search_path=pg_catalog,public as $$
     and (
       (nullif(cid,'') is not null and strpos(s.value::text,cid)>0)
       or (nullif(customer_code,'') is not null and strpos(lower(s.value::text),lower(customer_code))>0)
-      -- Existing encrypted debt archives cannot be searched by ID; fail closed.
-      or (s.key='sentEmails' and exists(select 1 from jsonb_array_elements(case when jsonb_typeof(s.value)='array' then s.value else '[]'::jsonb end) x where x->>'type'='deleted-debt' and x->'encrypted' is not null))
     )
+ ) or exists(
+  select 1 from public.freshy_store s
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(s.value)='array' then s.value else '[]'::jsonb end) x
+  left join freshy_duplicate_private.history_index h on h.archive_id=x->>'id'
+    and h.ciphertext_hash=sha256(convert_to((x->'encrypted')::text,'UTF8'))
+  where s.key='sentEmails' and x->>'type'='deleted-debt' and x->'encrypted' is not null
+    and (h.archive_id is null or (nullif(cid,'') is not null and h.customer_id=cid)
+      or (nullif(customer_code,'') is not null and lower(trim(h.customer_code))=lower(trim(customer_code))))
  );
 $$;
 revoke all on function public.freshy_customer_has_history(text,text) from public,anon,authenticated;
@@ -185,7 +228,17 @@ begin
  loop
   if nullif(row_data->>'customerId','') is null then raise exception 'ACTIVE_CUSTOMER_REQUIRED' using errcode='42501'; end if;
   target:=customer_map->(row_data->>'customerId');
-  if target is null or target ? 'duplicateArchive' then raise exception 'ACTIVE_CUSTOMER_REQUIRED' using errcode='42501'; end if;
+  if target is null then raise exception 'ACTIVE_CUSTOMER_REQUIRED' using errcode='42501'; end if;
+  if target ? 'duplicateArchive' and not (
+   new.key='debtors' and existing is null
+   and public.freshy_actor()->>'role'='admin'
+   and exists(select 1 from public.freshy_store s,jsonb_array_elements(s.value) x
+     join freshy_duplicate_private.history_index h on h.archive_id=x->>'id'
+       and h.ciphertext_hash=sha256(convert_to((x->'encrypted')::text,'UTF8'))
+     where s.key='sentEmails' and x->>'type'='deleted-debt' and x->>'status'='deleted'
+       and x->>'originalId'=row_data->>'id' and h.customer_id=row_data->>'customerId'
+       and h.record_hash=sha256(convert_to(row_data::text,'UTF8')))
+  ) then raise exception 'ACTIVE_CUSTOMER_REQUIRED' using errcode='42501'; end if;
   if new.key='cashsales' and row_data->>'customerCode' is distinct from target->>'code' then raise exception 'CUSTOMER_CODE_CONFLICT' using errcode='PT409'; end if;
  end loop;
  return new;

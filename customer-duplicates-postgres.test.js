@@ -94,5 +94,31 @@ test('ACC duplicate archive/restore: isolated PostgreSQL integration',async t=>{
    await put('sentEmails',[{id:'fixture-encrypted',type:'deleted-debt',encrypted:'fixture'}]);
    assert.equal((await action('archive','fixture-archived-debt')).recycled,false);assert.equal((await action('restore','fixture-archived-debt')).restoredCode,'C908');
   });
+  await t.test('verified encrypted references permit unused codes but never reuse historical numbers',async()=>{
+   const record=debt('old-encrypted-debt','fixture-archived-debt','paid',90);
+   const archive={id:'archived-encrypted-debt',type:'deleted-debt',status:'deleted',originalId:record.id,encrypted:{v:1,data:'synthetic cipher'}};
+   await put('sentEmails',[archive]);const newer=cust('fixture-new-unused','C999');
+   await pg.query("update freshy_store set value=$1::jsonb where key='customers'",[JSON.stringify([...await get('customers'),newer])]);
+   const proof=[{archiveId:archive.id,encrypted:archive.encrypted,record}];
+   const index=()=>pg.transaction(async tx=>{await tx.exec('set local role service_role');await tx.query('select freshy_refresh_customer_history_proof($1::jsonb)',[JSON.stringify(proof)]);});
+   for(const role of ['anon','authenticated']){
+    assert.equal((await pg.query("select has_function_privilege($1,'freshy_refresh_customer_history_proof(jsonb)','execute') as allowed",[role])).rows[0].allowed,false);
+    assert.equal((await pg.query("select has_schema_privilege($1,'freshy_duplicate_private','usage') as allowed",[role])).rows[0].allowed,false);
+   }
+   const before=await records();await index();
+   assert.equal((await action('archive','fixture-new-unused')).recycled,true);
+   assert.equal((await action('archive','fixture-archived-debt')).recycled,false);
+   assert.equal((await find('fixture-archived-debt')).code,'C908');
+   assert.deepEqual(await records(),before);assert.deepEqual(await get('sentEmails'),[archive]);
+   // Only the exact validated historical row may be restored; a modified amount cannot.
+   const verifyRestore=row=>pg.query('select freshy_apply($1::jsonb)',[JSON.stringify([{collection:'debtors',id:row.id,expected:null,value:row}])]);
+   await assert.rejects(()=>verifyRestore({...record,total:91,jugAmount:91}),/ACTIVE_CUSTOMER_REQUIRED/);
+   await verifyRestore(record);
+   assert.deepEqual((await get('debtors')).find(r=>r.id===record.id),record);
+   assert.deepEqual(await get('sentEmails'),[archive]);
+   // Changed ciphertext invalidates the index and keeps an otherwise free code safe.
+   await put('sentEmails',[{...archive,encrypted:{v:1,data:'changed'}}]);
+   assert.equal(await reserve()==='C999',false);
+  });
  }finally{await pg.close();}
 });

@@ -1,5 +1,6 @@
 'use strict';
 const C=require('./_lib/core');
+const {historyProof}=require('./_lib/customer-history');
 module.exports=async(req,res)=>{
  C.noStore(res);
  try{
@@ -19,6 +20,8 @@ module.exports=async(req,res)=>{
   finally{
    if(token?.access_token)try{await C.json('/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:C.anon,Authorization:'Bearer '+token.access_token}});}catch{/* The temporary token is never returned to the browser. */}
   }
+  const proof=historyProof(current.data.sentEmails);
+  if(proof.length)await C.json('/rest/v1/rpc/freshy_refresh_customer_history_proof',{method:'POST',headers:C.serviceHeaders(),body:JSON.stringify({proof})});
   const result=await C.json('/rest/v1/rpc/freshy_review_customer_duplicate',{method:'POST',headers:C.serviceHeaders(),body:JSON.stringify({
    actor_id:current.actor.id,review_action:b.action,source_id:b.sourceId,keep_id:b.action==='restore'?null:b.keepId,
    expected_source:b.expectedSource,expected_keep:b.action==='restore'?null:b.expectedKeep,expected_revision:String(b.expectedRevision||'')

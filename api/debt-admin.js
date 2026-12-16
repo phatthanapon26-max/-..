@@ -1,5 +1,6 @@
 'use strict';
 const crypto=require('node:crypto'),C=require('./_lib/core');
+const {historyProof}=require('./_lib/customer-history');
 const COOKIE='freshy_debt_recovery',attempts=new Map();
 function key(){if(!process.env.FRESHY_RECOVERY_SECRET)throw new C.HttpError(503,'ระบบกู้คืนยังไม่พร้อม กรุณาติดต่อผู้ดูแล');return crypto.createHash('sha256').update(process.env.FRESHY_RECOVERY_SECRET).digest();}
 const hash=value=>crypto.createHash('sha256').update(value||'').digest('hex');
@@ -34,6 +35,10 @@ module.exports=async(req,res)=>{C.noStore(res);try{
   if(archive.status==='restored')return res.json({ok:true,payload:p});
   const snapshot=unseal(archive.encrypted,archive.id),record=snapshot.record;
   if((p.data.debtors||[]).some(x=>x.id===record.id))throw new C.HttpError(409,'มีรายการรหัสนี้อยู่แล้ว ระบบไม่ได้เขียนทับ');
+  if((p.data.customers||[]).some(c=>c.id===record.customerId&&c.duplicateArchive)){
+   const proof=historyProof([archive]);if(!proof.length)throw new C.HttpError(503,'ยังตรวจสอบประวัติเดิมไม่ได้ ไม่มีการแก้ไขยอดหนี้');
+   await C.json('/rest/v1/rpc/freshy_refresh_customer_history_proof',{method:'POST',headers:C.serviceHeaders(),body:JSON.stringify({proof})});
+  }
   const restored={...archive,status:'restored',restoredAt:new Date().toISOString(),restoredBy:p.actor.id};
   const payload=await apply(req,p,[{collection:'debtors',id:record.id,expected:null,value:record},{collection:'sentEmails',id:archive.id,expected:archive,value:restored},audit(p,'กู้คืนรายการลูกหนี้',record.id)]);return res.json({ok:true,payload});
  }
