@@ -106,7 +106,10 @@
       "path": "/api/daily-report?slot=23",
       "schedule": "0 23 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "review/acc-customer-duplicates-restore-20261216": false
+    }
+  }
 }
-
-
