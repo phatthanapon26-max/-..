@@ -7,7 +7,7 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,210));
  w.FRESHY_PREVIEW=true;w.FRESHY_CONFIG={mode:'demo'};w.structuredClone=structuredClone;w.setInterval=()=>0;w.scrollTo=()=>{};w.matchMedia=()=>({matches:false,addEventListener(){}});
  loadAppScripts(w, { loadMain: false });
  let source=fs.readFileSync('app.js','utf8');const end=source.lastIndexOf('})();');
- source=source.slice(0,end)+`window.perf={setup(p){window.FRESHY_PREVIEW=false;authIdentity={id:'fixture-auth'};DB.settings.db={mode:'supabase',supabaseUrl:'https://fixture.supabase.co',supabaseKey:'fixture'};installRemote(p,[]);setWriteState('ready');syncViewDirty=false;},block:observeWriteFailure,pause:writePauseMessage,write:dbAdd,login:loginByIdentifier,accept:acceptRemote,db:()=>DB,cache:safeCache,draft:loadDraft,navigate,icons:renderIcons,report:()=>buildDebtorReportHtml('other','all','combined'),capturePayments(fn){markPaid=fn;},open:()=>openModal('<input id="testForm" value="ร่าง">'),close:closeModal};`+source.slice(end);w.eval(source);
+ source=source.slice(0,end)+`window.perf={setup(p){window.FRESHY_PREVIEW=false;authIdentity={id:'fixture-auth'};DB.settings.db={mode:'supabase',supabaseUrl:'https://fixture.supabase.co',supabaseKey:'fixture'};installRemote(p,[]);setWriteState('ready');syncViewDirty=false;},recordSave(run,alert){rpc=run;sendAlert=alert;},block:observeWriteFailure,pause:writePauseMessage,write:dbAdd,login:loginByIdentifier,accept:acceptRemote,db:()=>DB,cache:safeCache,draft:loadDraft,navigate,icons:renderIcons,report:()=>buildDebtorReportHtml('other','all','combined'),capturePayments(fn){markPaid=fn;},open:()=>openModal('<input id="testForm" value="ร่าง">'),close:closeModal};`+source.slice(end);w.eval(source);
  assert.deepEqual([...w.document.querySelectorAll('#onlineLogin input')].map(field=>field.id),['legacyEmployeeCode','legacyPassword']);
  const employeeCode=w.document.querySelector('#legacyEmployeeCode');
  const password=w.document.querySelector('#legacyPassword');
@@ -129,6 +129,77 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,210));
  w.perf.setup(duringSearchSync);
  assert.equal(w.document.querySelector('#writeStatus').hidden,true);
  assert.equal(payButton.hasAttribute('aria-disabled'),false);
+ // Exercise the actual debtor form and sync loop. The fixture never calls production.
+ const saved=structuredClone(payload);
+ saved.data.villages.push({id:'v-nai7',name:'บ้านนาไฮ หมู่ 7',code:'V007',district:'เกษตรสมบูรณ์'});
+ saved.data.customers.push(
+  {id:'customer-one',code:'C2001',name:'ชื่อตรงกัน',area:'nai',moo:'7'},
+  {id:'customer-"two"',code:'C2002',name:'ชื่อตรงกัน',area:'nai',moo:'7',village:'<ชื่อหมู่บ้าน>'},
+  {id:'customer-three',code:'C2003',name:'ลูกค้าอื่น',area:'nai',moo:'<หมายเหตุ>'}
+ );
+ w.perf.setup(saved);
+ w.perf.navigate('debtorsNai');
+ const requests=[],alerts=[];
+ let completeWrite;
+ w.perf.recordSave(async (name,body)=>{
+  requests.push({name,body:structuredClone(body)});
+  if(name==='freshy_customer_code')return 'C2004';
+  assert.equal(name,'freshy_apply');
+  await new Promise(resolve=>{completeWrite=resolve;});
+  saved.data=w.FreshySync.overlay(saved.data,body.changes);
+  return structuredClone(saved);
+ },(type)=>{
+  assert.match(w.document.querySelector('#toastWrap').textContent,/บันทึกลูกหนี้แล้ว/);
+  alerts.push(type);
+ });
+ const fill=(id,value)=>{
+  const field=w.document.getElementById(id);
+  field.value=value;
+  field.dispatchEvent(new w.Event('input'));
+ };
+ const openForm=name=>{
+  w.document.querySelector('#addDebtorBtn').click();
+  fill('f_name',name);fill('f_area','7');fill('f_jugs','1');fill('f_packs','1');
+  fill('f_ja','0.1');fill('f_pa','0.2');
+  return w.document.querySelector('#saveDebtor');
+ };
+ w.perf.db().settings.email.alerts.addDebtor=true;
+ let save=openForm('ชื่อตรงกัน');
+ save.click();
+ assert.equal(requests.length,0,'Duplicate names require an explicit customer selection');
+ const options=[...w.document.querySelectorAll('#f_nameSug [data-id]')];
+ assert.equal(options[1].dataset.id,'customer-"two"');
+ options[1].click();
+ save.click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].body.changes.find(change=>change.collection==='debtors').value.customerId,'customer-"two"');
+ completeWrite();
+ await new Promise(resolve=>setImmediate(resolve));
+ requests.length=0;alerts.length=0;
+ save=openForm('ลูกค้าอื่น');
+ assert.match(w.document.querySelector('#f_nameSug').textContent,/<หมายเหตุ>/);
+ assert.equal(w.document.querySelector('#f_nameSug div').children.length,0);
+ w.document.querySelector('#modalBox .x').click();
+ save=openForm('ลูกค้าใหม่ทดสอบ');
+ save.click();
+ save.click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(requests.map(request=>request.name),['freshy_customer_code','freshy_apply']);
+ const changes=requests[1].body.changes;
+ assert.equal(changes.filter(change=>change.collection==='customers').length,1);
+ assert.equal(changes.filter(change=>change.collection==='audit').length,2);
+ const debt=changes.find(change=>change.collection==='debtors').value;
+ assert.equal(debt.customerId,changes.find(change=>change.collection==='customers').id);
+ assert.equal(debt.total,0.3);
+ assert.deepEqual(alerts,[],'Email waits for the acknowledged debtor write');
+ assert.equal(save.textContent,'กำลังบันทึก…');
+ completeWrite();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(alerts,['newcustomer','addDebtor']);
+ assert.equal(requests.length,2);
+ assert.equal(saved.data.debtors.filter(row=>row.id===debt.id).length,1);
+ console.log('Passed: explicit same-name selection, safe customer suggestions, exact satang totals, one grouped business write, and email after confirmation.');
  console.log('Passed: mobile 1,800 debts render 100 rows, all row/customer pages reachable, exact totals/full reports/pay-all, scoped row updates, and live sync after scroll settles.');
  console.log('Passed: mobile Thai debtor search composition, live sync, Backspace, caret, no results, and clear.');
  console.log('Passed: offline, unavailable database, and invalid session block new writes, retain existing rows, and clear the warning after a verified connection.');

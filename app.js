@@ -732,7 +732,7 @@ async function supabaseTest(cfg){
 }
 function dbSave(){
  for(const k of SUPA_COLS)if(k!=='settings'&&Array.isArray(DB[k]))DB[k].forEach(x=>{if(!x.id)x.id=uid();});
- safeCache();supabasePush();
+ const cached=safeCache();supabasePush();return cached;
 }
 async function resolvePending(){
  if(!authIdentity||!remoteBase){toast('เข้าสู่ระบบออนไลน์ก่อน','error');return;}
@@ -861,10 +861,10 @@ async function resumeOnline(){
   session=null;$('#loginScreen').classList.remove('hidden');$('#appShell').classList.add('hidden');toast('ยืนยันบัญชีแล้ว แต่ฐานข้อมูลยังไม่พร้อม กรุณาลองอีกครั้ง','error');
  }
 }
-function dbAdd(col,doc){requireWritable();if(DB.settings.db.mode==='demo'&&['customers','debtors','cashsales','approvals'].includes(col))doc.isDemo=true;doc.id=doc.id||uid();DB[col].push(doc);dbSave();return doc;}
+function dbAdd(col,doc,save=true){requireWritable();if(DB.settings.db.mode==='demo'&&['customers','debtors','cashsales','approvals'].includes(col))doc.isDemo=true;doc.id=doc.id||uid();DB[col].push(doc);if(save)dbSave();return doc;}
 function dbUpdate(col,id,patch){requireWritable();const i=DB[col].findIndex(x=>x.id===id);if(i>=0){Object.assign(DB[col][i],patch);dbSave();return DB[col][i];}return null;}
 function dbRemove(col,id){requireWritable();DB[col]=DB[col].filter(x=>x.id!==id);dbSave();}
-function audit(action,detail){dbAdd('audit',{ts:new Date().toISOString(),userId:(me()||{}).id||'system',userName:(me()||{}).name||'ระบบ',action,detail});}
+function audit(action,detail,save=true){dbAdd('audit',{ts:new Date().toISOString(),userId:(me()||{}).id||'system',userName:(me()||{}).name||'ระบบ',action,detail},save);}
 
 /* ---------- session / auth ---------- */
 function me(){if(!session)return null;return DB.employees.find(e=>e.id===session.empId)||null;}
@@ -1567,8 +1567,8 @@ function openAddDebtor(region){
         <div class="field"><label>รหัสลูกหนี้ (ระบบรันอัตโนมัติ)</label><input id="f_code" readonly style="background:#f1f3f6;font-weight:700;color:var(--navy2)" value="รอพิมพ์ชื่อ"></div>
         <div class="field"><label>${area==='nai'?'หมู่ที่ (พิมพ์ 7 หรือ 16 ได้)':'ชื่อบ้าน / หมู่บ้าน'}</label><input id="f_area" class="f-step" autocomplete="off" list="villageSuggestions" placeholder="${area==='nai'?'เช่น 7 หรือ 16':'เลือก/พิมพ์หมู่บ้าน'}"></div><datalist id="villageSuggestions">${(area==='nai'?['7','16']:villageList).map(v=>'<option value="'+esc(v)+'"></option>').join('')}</datalist><div class="field full"><label>รหัสหมู่บ้าน (อัตโนมัติ)</label><input id="f_villageCode" readonly></div>
         ${area==='other'?districtField('f_district')+districtHint('f_districtHint'):''}
-        <div class="debt-product-group jug-group full"><div class="field"><label>จำนวนถังที่ค้าง</label><input type="number" inputmode="numeric" id="f_jugs" class="f-step" value="0" min="0"></div><div class="field"><label>เงินค้างน้ำถัง (บาท)</label><input type="number" inputmode="decimal" id="f_ja" class="f-step debt-money" value="0" min="0"></div></div>
-        <div class="debt-product-group pack-group full"><div class="field"><label>จำนวนแพ็คที่ค้าง</label><input type="number" inputmode="numeric" id="f_packs" class="f-step" value="0" min="0"></div><div class="field"><label>เงินค้างน้ำแพ็ค (บาท)</label><input type="number" inputmode="decimal" id="f_pa" class="f-step debt-money" value="0" min="0"></div></div>
+        <div class="debt-product-group jug-group full"><div class="field"><label>จำนวนถังที่ค้าง</label><input type="number" inputmode="numeric" id="f_jugs" class="f-step" value="0" min="0"></div><div class="field"><label>เงินค้างน้ำถัง (บาท)</label><input type="number" inputmode="decimal" id="f_ja" class="f-step debt-money" value="0" min="0" step="0.01"></div></div>
+        <div class="debt-product-group pack-group full"><div class="field"><label>จำนวนแพ็คที่ค้าง</label><input type="number" inputmode="numeric" id="f_packs" class="f-step" value="0" min="0"></div><div class="field"><label>เงินค้างน้ำแพ็ค (บาท)</label><input type="number" inputmode="decimal" id="f_pa" class="f-step debt-money" value="0" min="0" step="0.01"></div></div>
         <div class="field full"><label>วันที่ค้างชำระ</label><input type="date" id="f_date" class="f-step" value="${todayStr()}"></div>
         <div class="debt-total-preview full"><span>ยอดค้างรวมที่จะบันทึก</span><strong id="debtTotalPreview">0 บาท</strong></div>
       </div>
@@ -1587,16 +1587,18 @@ function openAddDebtor(region){
   }
   nameI.addEventListener('input',()=>{
     const v=nameI.value.trim();
-    const matches=DB.customers.filter(c=>c.area===area&&c.name.includes(v)).slice(0,6);
+    const results=v?DB.customers.filter(c=>c.area===area&&c.name.includes(v)):[];
+    const exact=results.filter(c=>c.name===v);
+    const matches=exact.concat(results.filter(c=>c.name!==v)).slice(0,6);
     if(v&&matches.length){
-      sug.innerHTML=matches.map(c=>`<div data-id="${c.id}">${esc(c.name)} · ${esc(c.code)}${area==='nai'?' · หมู่ '+c.moo:' · '+c.village}</div>`).join('');
+      sug.innerHTML=matches.map(c=>`<div data-id="${esc(c.id)}">${esc(c.name)} · ${esc(c.code)}${area==='nai'?' · หมู่ '+esc(c.moo):' · '+esc(c.village)}</div>`).join('');
       sug.classList.remove('hidden');
       sug.querySelectorAll('div').forEach(d=>d.addEventListener('click',()=>{
-        const c=DB.customers.find(x=>x.id===d.dataset.id);nameI.value=c.name;applyCustomer(c);sug.classList.add('hidden');areaI.focus();
+        const c=DB.customers.find(x=>String(x.id)===d.dataset.id);if(!c)return;nameI.value=c.name;applyCustomer(c);sug.classList.add('hidden');areaI.focus();
       }));
-      const exact=DB.customers.find(c=>c.area===area&&c.name===v);
-      if(exact)applyCustomer(exact); else if(!matches.some(m=>m.name===v)){selectedCustId=null;codeI.value=nextCustomerCode()+' (ลูกค้าใหม่)';}
-    }else{sug.classList.add('hidden');if(v){selectedCustId=null;codeI.value=nextCustomerCode()+' (ลูกค้าใหม่)';}else{codeI.value='รอพิมพ์ชื่อ';}}
+      if(exact.length===1)applyCustomer(exact[0]);
+      else{selectedCustId=null;codeI.value=exact.length?'เลือกชื่อลูกค้าจากรายการ':nextCustomerCode()+' (ลูกค้าใหม่)';}
+    }else{sug.classList.add('hidden');selectedCustId=null;codeI.value=v?nextCustomerCode()+' (ลูกค้าใหม่)':'รอพิมพ์ชื่อ';}
   });
   // Enter navigation
   const steps=()=>[...$('#modalBox').querySelectorAll('.f-step')];
@@ -1605,11 +1607,13 @@ function openAddDebtor(region){
     el.addEventListener('keydown',e=>{
       if(e.key!=='Enter')return; e.preventDefault();
       if(el.id==='f_name'){
+        const exact=DB.customers.filter(c=>c.area===area&&c.name===nameI.value.trim());
+        if(exact.length>1&&!selectedCustId){toast('พบชื่อซ้ำ กรุณาเลือกรหัสลูกค้าจากรายการ','info');return;}
+        if(exact.length===1){applyCustomer(exact[0]);sug.classList.add('hidden');focusNext(el);return;}
         const first=sug.querySelector('div');
         if(!sug.classList.contains('hidden')&&first){first.click();return;}
         if(!nameI.value.trim()){toast('กรุณาพิมพ์ชื่อลูกหนี้ก่อน','error');return;}
-        const exact=DB.customers.find(c=>c.area===area&&c.name===nameI.value.trim());
-        if(exact)applyCustomer(exact);else applyCustomer(null);
+        if(!selectedCustId)applyCustomer(null);
         sug.classList.add('hidden');
       }
       focusNext(el);
@@ -1619,39 +1623,74 @@ function openAddDebtor(region){
   const refreshDebtTotal=()=>{$('#debtTotalPreview').textContent=fmtN((+$('#f_ja').value||0)+(+$('#f_pa').value||0))+' บาท';};
   ['#f_ja','#f_pa'].forEach(sel=>$(sel).addEventListener('input',refreshDebtTotal));
   $('#modalBox').querySelectorAll('input[type="number"]').forEach(el=>el.addEventListener('focus',()=>el.select()));
-  $('#saveDebtor').addEventListener('click',async()=>{
+  $('#saveDebtor').addEventListener('click',async event=>{
+    const saveBtn=event.currentTarget;
     const name=nameI.value.trim(); if(!name){toast('กรุณาพิมพ์ชื่อลูกหนี้','error');nameI.focus();return;}
     const jugs=+$('#f_jugs').value||0, packs=+$('#f_packs').value||0, ja=+$('#f_ja').value||0, pa=+$('#f_pa').value||0;
-    if(![jugs,packs,ja,pa].every(x=>Number.isFinite(x)&&x>=0)||!Number.isInteger(jugs)||!Number.isInteger(packs)){toast('จำนวนต้องเป็นจำนวนเต็ม และยอดเงินต้องไม่ติดลบ','error');return;}
+    if(![jugs,packs].every(x=>Number.isSafeInteger(x)&&x>=0)||![ja,pa].every(x=>x>=0&&Number.isSafeInteger(Math.round(x*100))&&Number(x.toFixed(2))===x)){toast('จำนวนต้องเป็นจำนวนเต็ม และยอดเงินต้องไม่ติดลบหรือมีทศนิยมเกิน 2 ตำแหน่ง','error');return;}
+    const totalSatang=Math.round(ja*100)+Math.round(pa*100);
+    if(!Number.isSafeInteger(totalSatang)){toast('ยอดเงินมากเกินกว่าที่ระบบจะบันทึกได้','error');return;}
     if(jugs+packs===0){toast('กรุณาระบุจำนวนถังหรือแพ็ค','error');return;}
-    if(!areaI.value.trim()||!/^\d{4}-\d{2}-\d{2}$/.test($('#f_date').value)){toast('กรุณาระบุหมู่บ้านและวันที่ค้าง','error');return;}
+    const areaValue=areaI.value.trim(),debtDate=$('#f_date').value,requestedVillage=villageName();
+    if(!areaValue||!/^\d{4}-\d{2}-\d{2}$/.test(debtDate)){toast('กรุณาระบุหมู่บ้านและวันที่ค้าง','error');return;}
     const district = area==='nai' ? KASET : districtValue('f_district');
     if (!district && (!authIdentity || isAdmin())) { toast('กรุณาเลือกหรือกรอกอำเภอ','error'); $('#f_district').focus(); return; }
-    if (area==='other' && FreshyDistricts.isNai(villageName())) { toast('กรุณาบันทึกบ้านนาไฮในหน้าลูกหนี้บ้านนาไฮ','error'); return; }
-    if (area==='nai' && !['7','16'].includes(areaI.value.trim())) { toast('กรุณาเลือกหมู่ที่ 7 หรือ 16','error'); return; }
-    const saveBtn=$('#saveDebtor');saveBtn.disabled=true;let villageRecord;try{villageRecord=await ensureVillage(villageName(),district);}catch(e){saveBtn.disabled=false;toast(e.message,'error');return;}
-    let c=selectedCustId?DB.customers.find(x=>x.id===selectedCustId):null;
-    if(!c){
-      let code;try{code=await reserveCustomerCode();}catch(error){saveBtn.disabled=false;toast(syncErrorText(error.message),'error');return;}
-      c=dbAdd('customers',{code,name,area,villageId:villageRecord.id,villageCode:villageRecord.code,moo:area==='nai'?areaI.value.trim():'',village:area==='other'?villageRecord.name:'',address:'',createdAt:todayStr(),createdBy:me().id,managedBy:me().id,responsibleBy:me().id});
-      audit('เพิ่มลูกค้าใหม่',name+' ('+code+')');
-      sendAlert('newcustomer','[แจ้งเตือน] พนักงานเพิ่มลูกหนี้ใหม่ รหัสใหม่ '+code,'<p>พนักงาน <b>'+esc(me().name)+'</b> ได้เพิ่มลูกหนี้ใหม่ในระบบ</p><ul><li>ชื่อ: '+esc(name)+'</li><li>รหัสลูกหนี้ใหม่: <b>'+code+'</b> (ระบบรันอัตโนมัติ ไม่ซ้ำกับคนอื่น)</li><li>หมวด: '+(area==='nai'?'บ้านนาไฮ':'บ้านอื่น ๆ')+'</li></ul>');
+    if (area==='other' && FreshyDistricts.isNai(requestedVillage)) { toast('กรุณาบันทึกบ้านนาไฮในหน้าลูกหนี้บ้านนาไฮ','error'); return; }
+    if (area==='nai' && !['7','16'].includes(areaValue)) { toast('กรุณาเลือกหมู่ที่ 7 หรือ 16','error'); return; }
+    const exact=DB.customers.filter(c=>c.area===area&&c.name===name);
+    let c=selectedCustId?exact.find(row=>row.id===selectedCustId):exact.length===1?exact[0]:null;
+    if(!c&&exact.length){toast('กรุณาเลือกรหัสลูกค้าจากรายการ','info');nameI.focus();return;}
+    const actor=me(),authId=authIdentity?.id,customerId=c?.id;
+    const newCustomer=!c;
+    saveBtn.disabled=true;saveBtn.textContent='กำลังบันทึก…';
+    let villageRecord,code;
+    try{
+      requireWritable();
+      villageRecord=await ensureVillage(requestedVillage,district);
+      if(!saveBtn.isConnected||me()?.id!==actor?.id||authIdentity?.id!==authId)return;
+      if(newCustomer)code=await reserveCustomerCode();
+      if(!saveBtn.isConnected||me()?.id!==actor?.id||authIdentity?.id!==authId)return;
+      requireWritable();
+      if(customerId){
+        c=DB.customers.find(row=>row.id===customerId);
+        if(!c||c.name!==name||c.area!==area)throw Error('ข้อมูลลูกค้าเปลี่ยนแล้ว กรุณาเลือกชื่อลูกค้าอีกครั้ง');
+      }else if(DB.customers.some(row=>row.area===area&&row.name===name)){
+        throw Error('พบชื่อลูกค้าในระบบแล้ว กรุณาเลือกจากรายการก่อนบันทึก');
+      }
+    }catch(error){saveBtn.disabled=false;saveBtn.textContent='ยืนยันบันทึกลูกหนี้';toast(syncErrorText(error.message),'error');return;}
+    if(newCustomer){
+      c=dbAdd('customers',{code,name,area,villageId:villageRecord.id,villageCode:villageRecord.code,moo:area==='nai'?areaValue:'',village:area==='other'?villageRecord.name:'',address:'',createdAt:todayStr(),createdBy:actor.id,managedBy:actor.id,responsibleBy:actor.id},false);
+      audit('เพิ่มลูกค้าใหม่',name+' ('+code+')',false);
     }
-    const moo=area==='nai'?(areaI.value.trim()||c.moo||''):(c.moo||'');
+    const moo=area==='nai'?areaValue:(c.moo||'');
     const village=area==='other'?villageRecord.name:(c.village||'');
-    const d=dbAdd('debtors',{customerId:c.id,customerName:c.name,area,moo,village,villageId:villageRecord.id,villageCode:villageRecord.code,debtDate:$('#f_date').value,jugs,packs,jugAmount:ja,packAmount:pa,total:ja+pa,status:'unpaid',createdAt:new Date().toISOString(),createdBy:me().id});
-    audit('เพิ่มลูกหนี้',c.name+' ค้าง '+fmtN(d.total)+' บาท');
-    if(DB.settings.email.alerts.addDebtor)sendAlert('addDebtor','[แจ้งเตือน] พนักงานเพิ่มรายการลูกหนี้',
-      `<p>พนักงาน <b>${esc(me().name)}</b> เพิ่มรายการลูกหนี้</p><ul><li>ชื่อลูกหนี้: ${esc(c.name)} (${esc(c.code)})</li><li>หมู่บ้าน/หมู่ที่: ${esc(area==='nai'?'บ้านนาไฮ หมู่ที่ '+moo:village)}</li><li>วันที่ค้าง: ${thDate(d.debtDate)}</li><li>จำนวนถังค้าง: ${jugs} ถัง</li><li>จำนวนแพ็คค้าง: ${packs} แพ็ค</li><li>เงินค้างน้ำแพ็ค: ${fmtN(pa)} บาท</li><li>ยอดค้างรวม: ${fmtN(d.total)} บาท</li></ul>`);
-    const ok=authIdentity?await flushOnline():true,confirmed=!authIdentity||remoteBase?.debtors?.some(row=>row.id===d.id);closeModal();renderPage();if(!ok||!confirmed){toast(syncIssues.some(item=>item.change.id===d.id||item.change.id===c.id)?'เก็บรายการไว้ให้ตรวจสอบแล้ว · เปิดข้อมูลรอส่งเพื่อดูรายละเอียด':'เก็บรายการไว้ในเครื่องแล้ว · ระบบจะส่งต่อเมื่อเชื่อมต่อได้','info');return;}const actualDistrict = area==='nai' ? KASET : districtOf(villageRecord.name);
-    if (!inDebtRegion(d,region)) {
+    const d=dbAdd('debtors',{customerId:c.id,customerName:c.name,area,moo,village,villageId:villageRecord.id,villageCode:villageRecord.code,debtDate,jugs,packs,jugAmount:ja,packAmount:pa,total:totalSatang/100,status:'unpaid',createdAt:new Date().toISOString(),createdBy:actor.id},false);
+    audit('เพิ่มลูกหนี้',c.name+' ค้าง '+fmtN(d.total)+' บาท',false);
+    const cached=dbSave();
+    if(authId)await flushOnline();
+    if(authIdentity?.id!==authId||me()?.id!==actor.id)return;
+    const confirmed=authId?remoteBase?.debtors?.some(row=>row.id===d.id):cached;
+    const sameForm=saveBtn.isConnected;
+    if(!confirmed&&!cached){
+      if(sameForm)saveBtn.textContent='ยังไม่ยืนยันการบันทึก';
+      toast('ยังยืนยันการบันทึกไม่ได้ · กรุณาตรวจสถานะก่อนบันทึกซ้ำ','error');return;
+    }
+    if(sameForm){closeModal();renderPage();}
+    if(!confirmed){
+      toast(syncIssues.some(item=>item.change.id===d.id||item.change.id===c.id)?'เก็บรายการไว้ให้ตรวจสอบแล้ว · เปิดข้อมูลรอส่งเพื่อดูรายละเอียด':'เก็บรายการไว้ในเครื่องแล้ว · ระบบจะส่งต่อเมื่อเชื่อมต่อได้','info');return;
+    }
+    const actualDistrict=area==='nai'?KASET:districtOf(villageRecord.name);
+    if(sameForm&&!inDebtRegion(d,region)){
       const target = actualDistrict===KASET ? 'debtorsOther' : actualDistrict===PHU ? 'debtorsPhu' : 'debtorsDistricts';
       extraDebtDistrict = target==='debtorsDistricts' ? actualDistrict : extraDebtDistrict;
       debtorSearch = ''; debtorFilter[DEBT_REGIONS[target]] = 'all'; debtorPage[DEBT_REGIONS[target]] = 0;
       navigate(target);
     }
     toast('บันทึกลูกหนี้แล้ว · ' + (area==='nai' ? 'บ้านนาไฮ' : actualDistrict ? 'เขต'+actualDistrict : 'รอระบุอำเภอ'),'success');
-    $('#addDebtorBtn')?.focus();
+    if(sameForm)$('#addDebtorBtn')?.focus();
+    if(newCustomer)void sendAlert('newcustomer','[แจ้งเตือน] พนักงานเพิ่มลูกหนี้ใหม่ รหัสใหม่ '+code,'<p>พนักงาน <b>'+esc(actor.name)+'</b> ได้เพิ่มลูกหนี้ใหม่ในระบบ</p><ul><li>ชื่อ: '+esc(name)+'</li><li>รหัสลูกหนี้ใหม่: <b>'+esc(code)+'</b> (ระบบรันอัตโนมัติ ไม่ซ้ำกับคนอื่น)</li><li>หมวด: '+(area==='nai'?'บ้านนาไฮ':'บ้านอื่น ๆ')+'</li></ul>');
+    if(DB.settings.email.alerts.addDebtor)void sendAlert('addDebtor','[แจ้งเตือน] พนักงานเพิ่มรายการลูกหนี้',
+      `<p>พนักงาน <b>${esc(actor.name)}</b> เพิ่มรายการลูกหนี้</p><ul><li>ชื่อลูกหนี้: ${esc(c.name)} (${esc(c.code)})</li><li>หมู่บ้าน/หมู่ที่: ${esc(area==='nai'?'บ้านนาไฮ หมู่ที่ '+moo:village)}</li><li>วันที่ค้าง: ${thDate(d.debtDate)}</li><li>จำนวนถังค้าง: ${jugs} ถัง</li><li>จำนวนแพ็คค้าง: ${packs} แพ็ค</li><li>เงินค้างน้ำแพ็ค: ${fmtN(pa)} บาท</li><li>ยอดค้างรวม: ${fmtN(d.total)} บาท</li></ul>`);
   });
 }
 
@@ -1738,7 +1777,7 @@ function renderPayments(area){
   const allowed=FreshyPayments.canCancel(d,me())||d.paidBy===me().id,disabled=undoPending||!allowed;
   const undoLabel=undoPending?'รอแอดมินอนุมัติยกเลิก':pending||isAdmin()?'ยกเลิก กลับไปค้างชำระ':'ขอยกเลิกการรับชำระ';
   const status=`<span class="pill ${pending?'gold':'green'}">${esc(FreshyPayments.label(d))}</span>${d.paymentApprovedAt?`<small class="payment-reviewer">ตรวจโดย ${esc(d.paymentApprovedByName||recorderName(d.paymentApprovedBy))} · ${thDateTimeSec(d.paymentApprovedAt)}</small>`:''}`;
-  const button=adminDebtButtons(d)+`<button class="btn btn-danger btn-sm undoBtn" data-id="${d.id}" ${disabled?'disabled':''}><i data-lucide="rotate-ccw"></i> ${undoLabel}</button>`;
+  const button=adminDebtButtons(d)+`<button class="btn btn-danger btn-sm undoBtn" data-id="${esc(d.id)}" ${disabled?'disabled':''}><i data-lucide="rotate-ccw"></i> ${undoLabel}</button>`;
   html+=`<tr><td>${i+1}</td><td><b>${esc(d.customerName)}</b></td><td class="num"><b>${fmtN(d.total)} บาท</b></td><td>${thDate(d.debtDate)}</td><td>${thDateTimeSec(d.paidAt)}</td><td>${esc(d.paidByName||'-')}</td><td>${status}</td><td class="ce">${button}</td></tr>`;
   mobile+=`<article class="payment-card"><div class="payment-card-head"><span>รายการที่ ${i+1}</span><strong>${fmtN(d.total)} บาท</strong></div><h3>${esc(d.customerName)}</h3><div>${status}</div><dl><div><dt>วันที่ค้างชำระ</dt><dd>${thDate(d.debtDate)}</dd></div><div><dt>วันที่รับชำระ</dt><dd>${thDateTimeSec(d.paidAt)}</dd></div><div><dt>ผู้รับชำระ</dt><dd>${esc(d.paidByName||'-')}</dd></div></dl>${button}</article>`;
  });
@@ -1765,12 +1804,12 @@ function renderApprovals(){
  let html=`<div class="page-head"><h2>${isAdmin()?'ตรวจสอบและอนุมัติการรับชำระ':'รับชำระแล้ว รอแอดมินตรวจสอบ'}</h2><span class="desc">${pending.length} รายการ · ${fmtN(pending.reduce((n,d)=>n+Number(d.total||0),0))} บาท</span></div>`;
  const commands=paymentQueue();if(commands.length)html+='<div class="payment-command-notice" role="status"><b>รายการที่ยังยืนยันการบันทึกไม่ได้</b>'+commands.map(c=>'<p>'+esc(c.names.join(', '))+' · '+esc(c.failed||'กำลังตรวจสอบกับฐานข้อมูล')+'</p>').join('')+'<button class="btn btn-ghost" id="retryPaymentCommands">ตรวจสอบอีกครั้ง</button></div>';
  for(const d of pending){
-  html+=`<article class="panel payment-review-card"><div class="panel-body"><div><h3>${esc(d.customerName)}</h3><strong>${fmtN(d.total)} บาท</strong><p>ผู้รับชำระ ${esc(d.paidByName||recorderName(d.paidBy))} · ${thDateTimeSec(d.paidAt)}</p><p>${d.area==='nai'?'บ้านนาไฮ · หมู่ที่ '+esc(d.moo||'-'):esc(d.village||'บ้านอื่น ๆ')}</p><span class="pill gold">รับชำระเรียบร้อยแล้ว รอแอดมินตรวจสอบหรืออนุมัติ</span></div><div class="payment-review-actions">${adminDebtButtons(d)}${isAdmin()?`<button class="btn btn-success reviewApprove" data-id="${d.id}">ตรวจสอบและอนุมัติ</button><button class="btn btn-danger reviewReject" data-id="${d.id}">ไม่อนุมัติ กลับไปค้าง</button>`:FreshyPayments.canCancel(d,me())?`<button class="btn btn-danger undoBtn" data-id="${d.id}">ยกเลิก กลับไปค้างชำระ</button>`:''}</div></div></article>`;
+  html+=`<article class="panel payment-review-card"><div class="panel-body"><div><h3>${esc(d.customerName)}</h3><strong>${fmtN(d.total)} บาท</strong><p>ผู้รับชำระ ${esc(d.paidByName||recorderName(d.paidBy))} · ${thDateTimeSec(d.paidAt)}</p><p>${d.area==='nai'?'บ้านนาไฮ · หมู่ที่ '+esc(d.moo||'-'):esc(d.village||'บ้านอื่น ๆ')}</p><span class="pill gold">รับชำระเรียบร้อยแล้ว รอแอดมินตรวจสอบหรืออนุมัติ</span></div><div class="payment-review-actions">${adminDebtButtons(d)}${isAdmin()?`<button class="btn btn-success reviewApprove" data-id="${esc(d.id)}">ตรวจสอบและอนุมัติ</button><button class="btn btn-danger reviewReject" data-id="${esc(d.id)}">ไม่อนุมัติ กลับไปค้าง</button>`:FreshyPayments.canCancel(d,me())?`<button class="btn btn-danger undoBtn" data-id="${esc(d.id)}">ยกเลิก กลับไปค้างชำระ</button>`:''}</div></div></article>`;
  }
  if(!pending.length)html+='<div class="empty-state"><i data-lucide="circle-check-big"></i><p>ไม่มีรายการรับชำระรอตรวจสอบ</p></div>';
  const requests=DB.approvals.filter(a=>DB.debtors.some(d=>d.id===a.debtorId)&&a.type!=='payment'&&(isAdmin()||a.employeeId===me().id)).sort((a,b)=>String(b.ts).localeCompare(String(a.ts)));
  if(requests.length)html+='<h3>คำขอยกเลิกรายการที่รับชำระแล้ว</h3>';
- for(const a of requests)html+=`<div class="panel"><div class="panel-body"><b>${esc(a.employeeName)} ขอยกเลิกรายการ ${esc(a.debtorName)} · ${fmtN(a.amount)} บาท</b><p>เหตุผล: ${esc(a.reason)} · ${thDateTime(a.ts)}</p><span class="pill ${a.status==='pending'?'gold':a.status==='approved'?'green':'gray'}">${a.status==='pending'?'รอแอดมินอนุมัติ':a.status==='approved'?'อนุมัติแล้ว':a.status==='cancelled'?'ยกเลิกแล้ว':'ไม่อนุมัติ'}</span>${isAdmin()&&a.status==='pending'?`<button class="btn btn-success appr" data-id="${a.id}" data-v="approve_undo">อนุมัติยกเลิก กลับไปค้าง</button><button class="btn btn-danger appr" data-id="${a.id}" data-v="reject_undo">ไม่อนุมัติยกเลิก</button>`:''}</div></div>`;
+ for(const a of requests)html+=`<div class="panel"><div class="panel-body"><b>${esc(a.employeeName)} ขอยกเลิกรายการ ${esc(a.debtorName)} · ${fmtN(a.amount)} บาท</b><p>เหตุผล: ${esc(a.reason)} · ${thDateTime(a.ts)}</p><span class="pill ${a.status==='pending'?'gold':a.status==='approved'?'green':'gray'}">${a.status==='pending'?'รอแอดมินอนุมัติ':a.status==='approved'?'อนุมัติแล้ว':a.status==='cancelled'?'ยกเลิกแล้ว':'ไม่อนุมัติ'}</span>${isAdmin()&&a.status==='pending'?`<button class="btn btn-success appr" data-id="${esc(a.id)}" data-v="approve_undo">อนุมัติยกเลิก กลับไปค้าง</button><button class="btn btn-danger appr" data-id="${esc(a.id)}" data-v="reject_undo">ไม่อนุมัติยกเลิก</button>`:''}</div></div>`;
  $('#pageContent').innerHTML=html;
  $('#retryPaymentCommands')?.addEventListener('click',async()=>{await retryPaymentCommands();await supabaseFetch();renderApprovals();});
  $('#pageContent').querySelectorAll('.reviewApprove').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await paymentAction('approve',[b.dataset.id]);toast('รายการนี้ตรวจสอบและอนุมัติแล้ว','success');renderNav();renderPage();}catch(e){toast(e.message,'error');b.disabled=false;}});
@@ -1893,7 +1932,7 @@ function renderCashsales(){
     const editable=isAdmin()||(canManageRecord(r)&&age<120000);
     const lockText=isAdmin()?'แอดมินแก้ได้ตลอด':(editable?'เหลือ '+Math.ceil((120000-age)/1000)+' วิ':'ล็อกแล้ว');
     html+=`<tr><td>${i+1}</td><td>${esc(r.customerCode)}</td><td><b>${esc(r.customerName)}</b></td><td>${esc(r.village||'-')}</td><td>${esc(r.moo||'-')}</td><td>${thDate(r.deliveryDate)}</td><td>${esc(r.createdByName)}</td><td>${esc(r.dbSource)}</td><td>${esc((DB.employees.find(e=>e.id===r.responsibleBy)||{}).name||'-')}</td><td class="num">${r.jugs}</td><td class="num">${r.packs}</td><td class="num">${fmtN(r.jugAmount)}</td><td class="num">${fmtN(r.packAmount)}</td>
-    <td class="ce">${editable?`<button class="btn btn-ghost btn-sm editCash" data-id="${r.id}"><i data-lucide="pencil"></i> แก้ไข</button>`:'<span class="countdown-lock"><i data-lucide="lock"></i> '+lockText+'</span>'}</td></tr>`;
+    <td class="ce">${editable?`<button class="btn btn-ghost btn-sm editCash" data-id="${esc(r.id)}"><i data-lucide="pencil"></i> แก้ไข</button>`:'<span class="countdown-lock"><i data-lucide="lock"></i> '+lockText+'</span>'}</td></tr>`;
   });
   html+='</tbody></table></div>';
   if(!rows.length)html='<div class="empty-state"><i data-lucide="receipt-text"></i><p>ไม่มีรายการลูกค้าจ่ายสดในวันที่เลือก</p></div>';
@@ -1960,7 +1999,7 @@ function renderEmployees(){
       <div class="avatar" style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${esc(e.name.charAt(0))}</div>
       <div style="flex:1;min-width:200px"><div style="font-weight:700;color:var(--navy)">${esc(e.name)} <span class="pill ${e.role==='admin'?'gold':'blue'}">${e.role==='admin'?'แอดมิน':'พนักงาน'}</span> ${e.status==='pending'?'<span class="pill gray">ยังไม่ได้เปิดบัญชี</span>':['inactive','disabled'].includes(e.status)?'<span class="pill red">ปิดใช้งาน</span>':''}</div>
       <div style="font-size:12px;color:var(--muted);margin-top:2px">รหัส: ${esc(e.code)} · ${esc(e.contactEmail||(!String(e.email||'').includes('@employees.freshywater.in.th')?e.email:'')||'ไม่มีอีเมลติดต่อ')} · เห็นหน้า ${perms} หน้า · ปริ้น:${e.permissions.canPrint?'ได้':'ไม่ได้'} · ส่งอีเมล:${e.permissions.canEmail?'ได้':'ไม่ได้'}</div></div>
-      <button class="btn btn-ghost btn-sm printEmp" data-id="${e.id}"><i data-lucide="printer"></i> ปริ้นประวัติ</button> <button class="btn btn-ghost btn-sm editEmp" data-id="${e.id}"><i data-lucide="pencil"></i> ${e.status==='pending'?'เปิดใช้งาน':'แก้ไข'}</button></div></div>`;
+      <button class="btn btn-ghost btn-sm printEmp" data-id="${esc(e.id)}"><i data-lucide="printer"></i> ปริ้นประวัติ</button> <button class="btn btn-ghost btn-sm editEmp" data-id="${esc(e.id)}"><i data-lucide="pencil"></i> ${e.status==='pending'?'เปิดใช้งาน':'แก้ไข'}</button></div></div>`;
   });
   $('#pageContent').innerHTML='<div class="page-head"><h2>จัดการข้อมูลพนักงานและสิทธิ์</h2><span class="desc">ชื่อพนักงานที่แสดงในรายงานจะใช้ชื่อจริงที่ตั้งค่าไว้ ไม่ใช่ชื่อสิทธิ์ admin</span><div class="actions"><button class="btn btn-gold btn-sm" id="addEmpBtn"><i data-lucide="user-plus"></i> เพิ่มพนักงาน</button></div></div>'+html;
   $('#addEmpBtn').addEventListener('click',()=>openEditEmp(null));
