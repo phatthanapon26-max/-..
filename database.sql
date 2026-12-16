@@ -23,6 +23,7 @@ begin
  on conflict(id) do update set version=public.freshy_signal.version+1,updated_at=now();
  return new;
 end $$;
+revoke execute on function public.freshy_emit_signal() from public, anon, authenticated;
 drop trigger if exists freshy_store_emit_signal on public.freshy_store;
 -- Cross-device refresh now uses lightweight Realtime Broadcast from the app.
 -- Do not publish database rows: WAL decoding can saturate Nano compute.
@@ -31,20 +32,22 @@ do $$ begin
   alter publication supabase_realtime drop table public.freshy_signal;
  end if;
 end $$;
--- Bound the append-only audit JSON so reads and writes stay fast on Nano plans.
+-- Preserve audit history, including when setup is rerun on an existing project.
 create or replace function public.freshy_cap_audit() returns trigger
 language plpgsql set search_path=pg_catalog,public as $$
 begin
- if new.key='audit' and jsonb_typeof(new.value)='array' and jsonb_array_length(new.value)>2000 then
-  select coalesce(jsonb_agg(x order by ord),'[]'::jsonb) into new.value
-  from jsonb_array_elements(new.value) with ordinality as a(x,ord)
-  where ord>jsonb_array_length(new.value)-1000;
- end if;
  return new;
 end $$;
-drop trigger if exists freshy_cap_audit_trigger on public.freshy_store;
-create trigger freshy_cap_audit_trigger before insert or update on public.freshy_store
-for each row execute function public.freshy_cap_audit();
+revoke execute on function public.freshy_cap_audit() from public, anon, authenticated;
+do $$ begin
+ if exists (
+  select 1 from pg_trigger
+  where tgrelid='public.freshy_store'::regclass and tgname='freshy_cap_audit_trigger'
+    and tgfoid='public.freshy_cap_audit()'::regprocedure and not tgisinternal
+ ) then
+  alter table public.freshy_store disable trigger freshy_cap_audit_trigger;
+ end if;
+end $$;
 alter table public.freshy_store enable row level security;
 do $$ declare p record; begin
  for p in select policyname from pg_policies where schemaname='public' and tablename='freshy_store' loop
@@ -489,6 +492,7 @@ create or replace function public.freshy_public_qr(customer_id text) returns jso
 language plpgsql stable security definer set search_path=pg_catalog,public as $$
 declare customer jsonb; debts jsonb; business jsonb; recorder jsonb;
 begin
+ perform public.freshy_actor();
  if customer_id is null or length(customer_id)>160 then return null; end if;
  select x into customer from public.freshy_store s, jsonb_array_elements(s.value) x
  where s.key='customers' and x->>'id'=customer_id limit 1;
@@ -509,8 +513,8 @@ revoke all on function public.freshy_visible(text,jsonb,jsonb) from public,anon,
 revoke all on function public.freshy_owns(jsonb,text) from public,anon,authenticated;
 revoke all on function public.freshy_read() from public,anon;
 revoke all on function public.freshy_apply(jsonb) from public,anon;
-revoke all on function public.freshy_public_qr(text) from public;
+revoke all on function public.freshy_public_qr(text) from public,anon;
 grant execute on function public.freshy_read() to authenticated;
 grant execute on function public.freshy_apply(jsonb) to authenticated;
-grant execute on function public.freshy_public_qr(text) to anon,authenticated;
+grant execute on function public.freshy_public_qr(text) to authenticated;
 commit;

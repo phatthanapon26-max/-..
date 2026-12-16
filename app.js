@@ -5,6 +5,7 @@
    ============================================================ */
 (function(){
 'use strict';
+const legacyQrCustomer=!window.FRESHY_PREVIEW&&new URLSearchParams(location.search).get('qr');
 
 /* New workflows deliberately keep the original database and pending queue. */
 let dashboardDays=7,notificationHistory=[],adminScheduleTimer=null,backupBusy=false,backupFolder=null,backupFolderLoaded=false,lastScheduledAttempt=0;
@@ -847,7 +848,7 @@ async function resumeOnline(){
  // getSession reads the verified Supabase session from local storage instantly.
  // Do not block the first screen on an additional network getUser request.
  authIdentity=data.session.user;setWriteState('checking');
- if(resumeCachedOnline(authIdentity)){
+ if(!legacyQrCustomer&&resumeCachedOnline(authIdentity)){
   if(!(await authorizeCachedOperatingSession()))return;
   enterApp();setStatus('เปิดระบบจากข้อมูลจริงล่าสุด · กำลังซิงก์เบื้องหลัง','warn');
   client.auth.getUser().then(v=>{if(v.error)throw v.error;return hydrateOnline();}).catch(error=>{observeWriteFailure(error);setStatus('ใช้ข้อมูลที่เปิดไว้ · กำลังเชื่อมต่อฐานข้อมูลใหม่','warn');});
@@ -857,7 +858,7 @@ async function resumeOnline(){
  }catch(e){
   observeWriteFailure(e);
   if(e.code==='ACCESS_HOURS_CLOSED'||operatingLocked)return;
-  if(authIdentity&&resumeCachedOnline(authIdentity)&&isAdmin()){enterApp();setStatus('ฐานข้อมูลกำลังเชื่อมต่อใหม่ · ใช้ข้อมูลล่าสุดในเครื่อง','warn');setTimeout(()=>supabaseFetch(),2500);return;}
+  if(!legacyQrCustomer&&authIdentity&&resumeCachedOnline(authIdentity)&&isAdmin()){enterApp();setStatus('ฐานข้อมูลกำลังเชื่อมต่อใหม่ · ใช้ข้อมูลล่าสุดในเครื่อง','warn');setTimeout(()=>supabaseFetch(),2500);return;}
   session=null;$('#loginScreen').classList.remove('hidden');$('#appShell').classList.add('hidden');toast('ยืนยันบัญชีแล้ว แต่ฐานข้อมูลยังไม่พร้อม กรุณาลองอีกครั้ง','error');
  }
 }
@@ -2071,20 +2072,13 @@ function printEmployeeReport(empId){
   body+='</tbody></table>'+docFooter(docNo);
   preparePrint(body,docNo);
 }
-async function openPublicQrReport(cid){
-  document.body.innerHTML='<div style="min-height:100vh;display:grid;place-items:center;padding:24px;font:700 17px Sarabun,sans-serif;color:#17384e;background:#f3f7fa">กำลังเปิดข้อมูลเอกสาร…</div>';
-  try{
-    const cfg=supaCfg();let payload=null;
-    if(cfg){
-      const res=await fetch(cfg.url+'/rest/v1/rpc/freshy_public_qr',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({customer_id:cid}),signal:AbortSignal.timeout(20000)});
-      if(!res.ok)throw Error('เปิดข้อมูล QR ไม่สำเร็จ');payload=await res.json();
-    }
-    renderPublicQrReport(cid,payload);
-  }catch(e){document.body.innerHTML='<div style="min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center;font-family:Sarabun,sans-serif;background:#f3f7fa;color:#17384e"><div><h2>ไม่สามารถเปิดข้อมูลเอกสารได้</h2><p>กรุณาสแกน QR Code ใหม่อีกครั้ง</p></div></div>';}
-}
-function renderPublicQrReport(cid,payload){
-  const c=payload?.customer||DB.customers.find(x=>x.id===cid);if(!c){document.body.innerHTML='<main class="document-screen"><h1>ไม่พบข้อมูลลูกหนี้</h1></main>';return;}
-  const debts=(payload?.debtors||DB.debtors.filter(d=>d.customerId===cid&&d.status==='unpaid')).sort((a,b)=>String(a.debtDate).localeCompare(String(b.debtDate))),first=debts[0]||{},emp=payload?.recorder||DB.employees.find(e=>e.id===first.createdBy)||{name:'-'},biz=payload?.business||DB.settings.business,docNo=new URLSearchParams(location.search).get('doc')||'QR-'+String(c.code||cid).toUpperCase();
+function renderLegacyQrReport(cid){
+  const c=remoteBase.customers.find(x=>x.id===cid);
+  if(!c){document.body.innerHTML='<main class="document-screen"><h1>ไม่พบข้อมูลลูกหนี้</h1><a href="/">กลับหน้าระบบ</a></main>';return;}
+  const debts=remoteBase.debtors.filter(row=>row.customerId===cid&&row.status==='unpaid').sort((a,b)=>String(a.debtDate).localeCompare(String(b.debtDate)));
+  const recorderId=debts[0]?.createdBy,biz=remoteBase.settings.business;
+  const emp=remoteBase.employees.find(row=>row.id===recorderId)||remoteRecorders.find(row=>row.id===recorderId)||{name:'-'};
+  const docNo=new URLSearchParams(location.search).get('doc')||'QR-'+String(c.code||cid).toUpperCase();
   let html=docHeader('ทะเบียนติดตามลูกหนี้ค้างชำระ',docNo,{business:biz,author:emp});
   html+='<section class="doc-customer-block"><table class="doc-table"><caption>ลูกหนี้: '+esc(c.name)+' · รหัส '+esc(c.code||'-')+' · '+esc(c.village||'บ้านนาไฮ')+(c.moo?' · หมู่ที่ '+esc(c.moo):'')+' · เบอร์โทร: '+esc(customerPhone(c))+'</caption><thead><tr><th>ลำดับ</th><th>วันที่ค้าง</th><th>ถัง</th><th>แพ็ค</th><th>เงินน้ำถัง</th><th>เงินน้ำแพ็ค</th><th>ยอดรวม (บาท)</th></tr></thead><tbody>';
   html+=debts.map((d,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(thDate(d.debtDate))+'</td><td>'+Number(d.jugs||0)+'</td><td>'+Number(d.packs||0)+'</td><td class="r">'+fmtN(d.jugAmount)+'</td><td class="r">'+fmtN(d.packAmount)+'</td><td class="r">'+fmtN(d.total)+'</td></tr>').join('')||'<tr><td colspan="7">ไม่มีรายการค้างชำระ</td></tr>';
@@ -2479,10 +2473,13 @@ function showSessionNotice(title, account) {
 async function doLogin() {
   const button = $('#loginBtn');
   const error = $('#loginError');
+  const loginForm = $('#loginForm');
+  const loading = $('#loginLoading');
+  const legacyPassword = $('#legacyPassword');
   if (button.disabled || !boundLoginReady) return;
   button.disabled = true;
-  $('#loginForm').setAttribute('aria-busy','true');
-  $('#loginLoading').hidden = false;
+  loginForm.setAttribute('aria-busy','true');
+  loading.hidden = false;
   error.hidden = true;
   const passwordField = $('#loginPassword');
   try {
@@ -2500,25 +2497,27 @@ async function doLogin() {
       previewAuthAudit('เข้าสู่ระบบสำเร็จ',user);
       enterApp();
     }
-    if (!$('#appShell').classList.contains('hidden')) showSessionNotice('เข้าสู่ระบบสำเร็จ', me());
+    if ($('#appShell')&&!$('#appShell').classList.contains('hidden')) showSessionNotice('เข้าสู่ระบบสำเร็จ', me());
   } catch (failure) {
     error.textContent = failure.name==='TimeoutError'?'ตรวจสอบบัญชีใช้เวลานาน กรุณาลองอีกครั้ง':
       failure instanceof TypeError?'เชื่อมต่อระบบไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ต':failure.message;
     error.hidden = false;
   } finally {
     passwordField.value = '';
-    $('#legacyPassword').value = '';
-    setDemoCodeVisibility(false);
-    $('#loginLoading').hidden = true;
-    $('#loginForm').removeAttribute('aria-busy');
+    legacyPassword.value = '';
+    if(loginForm.isConnected)setDemoCodeVisibility(false);
+    loading.hidden = true;
+    loginForm.removeAttribute('aria-busy');
     button.disabled = !boundLoginReady;
   }
 }
 function enterApp(){
   if(!enforceOperatingHours())return;
   $('#accessHoursLock')?.classList.add('hidden');
-  const qrCustomer=!window.FRESHY_PREVIEW&&new URLSearchParams(location.search).get('qr');
-  if(qrCustomer){renderPublicQrReport(qrCustomer);return;}
+  if(legacyQrCustomer){
+    if(authIdentity&&remoteBase&&!session?.cached)renderLegacyQrReport(legacyQrCustomer);
+    return;
+  }
   const documentId=!window.FRESHY_PREVIEW&&new URLSearchParams(location.search).get('document');if(/^[a-f0-9]{64}$/.test(documentId||'')){location.replace('/document?id='+documentId+'&access=private'+(new URLSearchParams(location.search).has('signature')?'&signature=1':''));return;}
   setDemoCodeVisibility(false);
   $('#loginScreen').classList.add('hidden');
@@ -2667,13 +2666,12 @@ document.addEventListener('keydown',e=>{
   if(b)b.click();
 });
 // Approval links identify the request; only an authenticated admin can decide in the approvals page.
-const _qr=!window.FRESHY_PREVIEW&&new URLSearchParams(location.search).get('qr');
-if(_qr){openPublicQrReport(_qr);return;}
 try{session=JSON.parse(localStorage.getItem(SESSKEY));}catch(e){session=null;}
 
 if (DB.settings.db.mode === 'supabase') {
   session = null;
   configureLogin();
+  if(legacyQrCustomer)$('#loginPreviewNote').textContent='เข้าสู่ระบบเพื่อเปิดรายงานลูกหนี้จาก QR';
   resumeOnline();
 } else {
   if (window.FRESHY_PREVIEW && session && session.empId !== previewLoginAccount()?.id) {
