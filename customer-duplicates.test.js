@@ -89,6 +89,7 @@ async function waitFor(check){
     w.setInterval=()=>0;
     w.scrollTo=()=>{};
     w.matchMedia=()=>({matches:false,addEventListener(){}});
+    let installed=false,mutations=0;
     const user={id:adminUid,email:actor.email};
     w.supabase={createClient:()=>({
       auth:{getSession:async()=>({data:{session:{user}}}),getUser:async()=>({data:{user}})},
@@ -96,6 +97,10 @@ async function waitFor(check){
       rpc:async(name,body)=>{
         try{
           assert(['freshy_read','freshy_customer_duplicates'].includes(name),name);
+          if(name==='freshy_customer_duplicates'){
+            if(body.action!=='list')mutations++;
+            if(!installed)return {error:{code:'PGRST202',message:'function not installed'}};
+          }
           return {data:name==='freshy_read'?await read():await run(body)};
         }catch(error){return {error:{message:error.message,code:error.code}};}
       }
@@ -103,6 +108,20 @@ async function waitFor(check){
     loadAppScripts(w);
     const q=selector=>w.document.querySelector(selector);
     (await waitFor(()=>q('[data-page="customersNai"]'))).click();
+    await waitFor(()=>q('#retryCustomerReviews'));
+    assert.match(q('.duplicateReview[data-cid="nai-copy"]').textContent,/ชื่อคล้าย/);
+    q('.duplicateReview[data-cid="nai-copy"]').click();
+    q('#duplicatePeer').value=b.id;
+    q('#duplicatePeer').dispatchEvent(new w.Event('change'));
+    assert(q('#confirmDuplicateCustomer').disabled && q('#saveDifferentCustomer').disabled);
+    assert.match(q('#duplicateReviewStatus').textContent,/เปรียบเทียบได้เท่านั้น/);
+    q('#confirmDuplicateCustomer').click();
+    assert.equal(mutations,0);
+    assert.deepEqual(await financial(),baseline);
+    w.closeModal();
+    installed=true;
+    q('#retryCustomerReviews').click();
+    await waitFor(()=>!q('#retryCustomerReviews'));
     assert.match(q('.duplicateReview[data-cid="nai-copy"]').textContent,/ชื่อคล้าย/);
     q('.duplicateReview[data-cid="nai-copy"]').click();
     q('#duplicatePeer').value=b.id;
@@ -118,6 +137,7 @@ async function waitFor(check){
     q('.duplicateReview[data-cid="nai-copy"]').click();
     q('#duplicatePeer').value=b.id;
     q('#duplicatePeer').dispatchEvent(new w.Event('change'));
+    await waitFor(()=>!q('#confirmDuplicateCustomer').disabled);
     q('#confirmDuplicateCustomer').click();
     await waitFor(()=>!q('.duplicateReview[data-cid="nai-copy"]'));
     const archived=await find(a.id);
@@ -165,6 +185,7 @@ async function waitFor(check){
 
     q('[data-page="duplicateCustomers"]').click();
     q('.restoreCustomer[data-cid="nai-copy"]').click();
+    await waitFor(()=>!q('#confirmRestoreCustomer').disabled);
     q('#confirmRestoreCustomer').click();
     await waitFor(()=>!q('.restoreCustomer[data-cid="nai-copy"]'));
     assert.equal((await find(a.id)).code,a.code,'Undo restores an unclaimed number');
