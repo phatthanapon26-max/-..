@@ -10,6 +10,56 @@ function villageCode(villages,name){const used=new Set(villages.map(x=>x.code).f
 function scheduleTimes(value){const list=(Array.isArray(value)?value:String(value||'').split(',')).map(x=>String(x).trim());if(!list.length||list.length>4||list.some(x=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(x)))throw Error('กำหนดเวลาในรูปแบบ HH:mm ได้ 1–4 รอบ');return [...new Set(list)].sort();}
 function shortDocumentNumber(prefix,cryptoApi=root.crypto){const bytes=cryptoApi.getRandomValues(new Uint8Array(8));let value=0n;for(const b of bytes)value=(value<<8n)|BigInt(b);const p=String(prefix||'DOC').trim().replace(/[^A-Za-z0-9]/g,'').slice(0,6).toUpperCase()||'DOC';return p+'-'+value.toString(36).toUpperCase().padStart(13,'0');}
 function documentSnapshot(html,docNo,business,author,doc){const el=doc.createElement('div');el.innerHTML=html;const tables=[...el.querySelectorAll('.doc-table')].map(t=>({title:t.querySelector('caption')?.textContent.trim()||'',widths:[...t.querySelectorAll('colgroup col')].map(c=>parseFloat(c.style.width)),alignments:[...t.querySelectorAll('thead tr:last-child th')].map((h,i)=>{const td=t.querySelector('tbody tr')?.children[i];return td?.classList.contains('r')?'right':td?.classList.contains('l')?'left':/ชื่อ|ที่อยู่|รายละเอียด|เหตุการณ์|กิจกรรม/.test(h.textContent)?'left':'center';}),headers:[...t.querySelectorAll('thead tr:last-child th')].map(x=>x.textContent.trim()),rows:[...t.querySelectorAll('tbody tr')].map(r=>[...r.querySelectorAll('td')].flatMap(x=>[x.textContent.trim(),...Array(Math.max(1,Number(x.colSpan)||1)-1).fill('')]))}));const invoiceElement=el.querySelector('[data-invoice]');let invoice;if(invoiceElement){try{invoice=JSON.parse(invoiceElement.dataset.invoice);}catch{}}if(invoice?.version===2){const I=root.FreshyInvoice||(typeof require==='function'?require('./invoice'):null);if(!I)throw Error('โหลดแบบฟอร์มใบแจ้งหนี้ไม่สำเร็จ');const model=I.normalize(invoice);return {schema:1,invoice:model,docNo,title:'ใบแจ้งหนี้',issuedAt:model.issuedAt,business:{...model.issuer},author:{name:author.name,role:author.role},tables:[I.tableData(model)],metadata:'',summaries:['จำนวนเงินที่ต้องชำระ '+I.money(model.total)+' บาท',I.bahtText(model.total)],signatures:[{name:model.template.signerName,role:model.template.signerRole},{name:model.template.receiverName,role:model.template.receiverRole}]};}return {schema:1,invoice,docNo,title:el.querySelector('.report-name')?.textContent.trim()||'รายงานข้อมูล',issuedAt:new Date().toISOString(),business:{name:business.name,address:business.address,phone:business.phone,taxId:business.taxId},author:{name:author.name,role:author.role},tables,metadata:[...el.querySelectorAll('.doc-meta > span')].map(x=>x.textContent.trim()).join(' · ')||el.querySelector('.doc-meta')?.textContent.trim()||'',summaries:[...el.querySelectorAll('.doc-summary')].map(x=>{const copy=x.cloneNode(true);copy.querySelectorAll('br').forEach(br=>br.replaceWith('\n'));return copy.textContent.trim();}),signatures:[...el.querySelectorAll('.sign-box')].map(x=>({name:(x.querySelector('.line')?.textContent.trim()||'').replace(/^\(|\)$/g,'').replace(/^\.+$/,''),role:x.querySelector('.role')?.textContent.trim()||''}))};}
-const api={bangkokParts,accessHours,accessWindow,latestBackupDate,csv,villageCode,scheduleTimes,shortDocumentNumber,documentSnapshot};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FreshyFeatures=api;
+function customerNameCore(name){
+ return String(name||'').normalize('NFC').trim().toLowerCase()
+  .replace(/^(?:นางสาว|นาง|นาย|คุณ|แม่|พ่อ|ป้า|ลุง|ครู|ด\.ญ\.|ด\.ช\.)\s*/u,'')
+  .split(/(?:ข้างบ้าน|ตรงข้าม|หลังบ้าน|หน้าบ้าน|ข้างร้าน|ท้ายซอย)/u)[0]
+  .replace(/[\u0e47-\u0e4e]/gu,'').replace(/[^\p{L}\p{N}\p{M}]/gu,'').slice(0,80);
+}
+function closeCustomerNames(left,right){
+ if(!left||!right)return false;
+ if(left===right)return true;
+ const length=Math.max(left.length,right.length),limit=length>=7?2:1;
+ if(Math.min(left.length,right.length)<3||Math.abs(left.length-right.length)>limit)return false;
+ let start=0,leftEnd=left.length,rightEnd=right.length;
+ while(start<leftEnd&&start<rightEnd&&left[start]===right[start])start++;
+ while(leftEnd>start&&rightEnd>start&&left[leftEnd-1]===right[rightEnd-1]){
+  leftEnd--;rightEnd--;
+ }
+ left=left.slice(start,leftEnd);right=right.slice(start,rightEnd);
+ if(!left.length||!right.length)return Math.max(left.length,right.length)<=limit;
+ if(Math.max(left.length,right.length)<=limit)return true;
+ let previous=Array.from({length:right.length+1},(_,i)=>i);
+ for(let i=0;i<left.length;i++){
+  const row=[i+1];
+  for(let j=0;j<right.length;j++)row.push(Math.min(row[j]+1,previous[j+1]+1,previous[j]+(left[i]===right[j]?0:1)));
+  if(Math.min(...row)>limit)return false;
+  previous=row;
+ }
+ return previous[right.length]<=limit;
+}
+function similarNamedCustomers(name,customers){
+ const core=customerNameCore(name);
+ if(core.length<3)return [];
+ return customers.filter(c=>!c.duplicateArchive&&closeCustomerNames(core,customerNameCore(c.name)));
+}
+function duplicateCustomerMatches(customers,reviews){
+ const active=customers.filter(c=>!c.duplicateArchive);
+ const byId=new Map(active.map(c=>[c.id,c]));
+ const different=new Set(),pairKey=(a,b)=>JSON.stringify([a,b].sort());
+ for(const pair of Object.values(reviews||{})){
+  if(byId.get(pair.leftId)?.name===pair.leftName&&byId.get(pair.rightId)?.name===pair.rightName)different.add(pairKey(pair.leftId,pair.rightId));
+ }
+ const names=active.map(c=>customerNameCore(c.name)),matches=new Map();
+ const add=(a,b)=>{if(!matches.has(a))matches.set(a,[]);matches.get(a).push(b);};
+ for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
+  if(!closeCustomerNames(names[i],names[j]))continue;
+  const a=active[i].id,b=active[j].id;
+  if(different.has(pairKey(a,b)))continue;
+  add(a,b);add(b,a);
+ }
+ return matches;
+}
+const api={bangkokParts,accessHours,accessWindow,latestBackupDate,csv,villageCode,scheduleTimes,shortDocumentNumber,documentSnapshot,duplicateCustomerMatches,similarNamedCustomers};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FreshyFeatures=api;
 })(typeof window!=='undefined'?window:globalThis);
 
