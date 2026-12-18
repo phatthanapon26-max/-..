@@ -213,7 +213,22 @@ async function loginWithBoundAccount(password) {
   await resumeOnline();
 }
 function attachSettingsFeatures(){
- if(isAdmin()&&authIdentity&&['email','system'].includes(settingTab)){const note=document.createElement('p');note.className='help-text';note.id='serverFeaturesStatus';$('#pageContent .panel-body')?.append(note);note.textContent='กำลังตรวจความพร้อมของเซิร์ฟเวอร์…';apiRequest('/api/config-status').then(s=>{if(!note.isConnected)return;note.textContent=(s.documentStorage?'QR เอกสารพร้อมใช้งานผ่านฐานข้อมูลเดิม':'กำลังรออัปเดตส่วนเก็บเอกสาร QR')+' · '+(s.backgroundSchedule?'รายงานเบื้องหลังพร้อมใช้งาน':'รายงานขณะปิดเว็บยังรอการเชื่อมต่อฝั่งเซิร์ฟเวอร์');}).catch(e=>{if(note.isConnected)note.textContent=e.message;});}
+ if(isAdmin()&&authIdentity&&['email','system'].includes(settingTab)){const note=document.createElement('p');note.className='help-text';note.id='serverFeaturesStatus';$('#pageContent .panel-body')?.append(note);note.textContent='กำลังตรวจความพร้อมของเซิร์ฟเวอร์…';apiRequest('/api/config-status').then(s=>{if(!note.isConnected)return;if(settingTab==='email'){
+   note.textContent=[
+    s.mailStorage?'พร้อมเก็บรหัสใหม่แบบเข้ารหัส':'ยังตั้งรหัสใหม่ไม่ได้ โปรดแจ้งผู้ดูแลเซิร์ฟเวอร์',
+    s.staffMail?'พร้อมส่งการแจ้งเตือนจากบัญชีพนักงาน':'ยังส่งแจ้งเตือนจากบัญชีพนักงานไม่ได้',
+    s.backgroundSchedule?'ตั้งเวลาส่งได้แม้ปิดเว็บ':s.staffMail?'รายงานตามเวลาต้องเปิดเว็บด้วยบัญชีแอดมิน':'ยังส่งรายงานตามเวลาไม่ได้ แอดมินกดส่งรายงานเองได้'
+   ].join(' · ');
+   const schedule=$('#em_reports');
+   if(schedule&&!s.staffMail){
+    const hint=document.createElement('p');
+    hint.className='help-text full';
+    hint.textContent='การตั้งเวลายังไม่ทำงานจนกว่าผู้ดูแลจะเชื่อมต่อบริการฝั่งเซิร์ฟเวอร์';
+    schedule.closest('.form-grid')?.append(hint);
+   }
+   return;
+  }
+  note.textContent=(s.documentStorage?'QR เอกสารพร้อมใช้งานผ่านฐานข้อมูลเดิม':'กำลังรออัปเดตส่วนเก็บเอกสาร QR')+' · '+(s.backgroundSchedule?'รายงานเบื้องหลังพร้อมใช้งาน':'รายงานขณะปิดเว็บยังรอการเชื่อมต่อฝั่งเซิร์ฟเวอร์');}).catch(e=>{if(note.isConnected)note.textContent=e.message;});}
  const file=$('#profileFile');if(file)file.onchange=async()=>{const selected=file.files[0];if(!selected)return;if(!['image/jpeg','image/png','image/webp'].includes(selected.type)||selected.size>5*1024*1024){toast('เลือกรูป JPG / PNG / WebP ไม่เกิน 5 MB','error');file.value='';return;}const save=$('#saveProfile');save.disabled=true;try{const image=await createImageBitmap(selected);const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,256,256);const size=Math.min(image.width,image.height);ctx.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,256,256);image.close();$('#s_avatar').value=canvas.toDataURL('image/jpeg',.85);$('#profilePreview').src=$('#s_avatar').value;$('#profilePreview').hidden=false;}catch{toast('อ่านรูปไม่ได้ กรุณาเลือกรูปใหม่','error');}finally{save.disabled=false;}};
  if(settingTab==='system'){
   const panel=$('#pageContent .panel-body'),section=document.createElement('div');section.className='backup-settings';section.innerHTML='<h3>สำรองข้อมูลวันที่ 1 / 15 / 31</h3><p class="help-text">ทำงานบนเครื่องแอดมินเมื่อเปิดระบบ โดยใช้เวลาประเทศไทย หากพลาดรอบ ระบบจะทำรอบล่าสุดเมื่อเปิดใช้งานอีกครั้ง เดือนที่ไม่มีวันที่ 31 จะข้ามวันนั้น</p><label class="perm-item"><input id="autoBackupEnabled" type="checkbox" '+(DB.settings.backup?.enabled!==false?'checked':'')+'> เปิดการสำรองตามรอบ</label><div class="actions"><button id="chooseBackupFolder" class="btn btn-ghost">เลือกโฟลเดอร์สำรองในเครื่อง</button><button id="fullBackupNow" class="btn btn-primary">สำรองทั้งหมดตอนนี้</button></div><p id="backupStatus" class="help-text"></p>';panel.prepend(section);
@@ -2311,6 +2326,177 @@ function renderAudit(){
 
 /* ---------- SETTINGS (tabs) ---------- */
 let settingTab='profile';
+const MAIL_OPTIONS = {
+ gmail:{name:'Gmail', label:'รหัสผ่านสำหรับแอป Gmail', tip:'เปิดการยืนยัน 2 ขั้นตอน แล้วใช้รหัสผ่านสำหรับแอป 16 ตัวจากบัญชีผู้ส่ง'},
+ resend:{name:'Resend API', label:'API Key ของ Resend', tip:'ใช้คีย์ที่ขึ้นต้นด้วย re_ และอีเมลจากโดเมนที่ยืนยันใน Resend แล้ว'},
+ zoho:{name:'Zoho Mail', host:'smtp.zoho.com', label:'รหัสผ่านสำหรับแอป Zoho', tip:'สำหรับบัญชีที่ใช้ smtp.zoho.com ระบบใช้ที่อยู่อีเมลเต็มเป็นชื่อบัญชี'},
+ zohopro:{name:'Zoho Mail สำหรับองค์กร', host:'smtppro.zoho.com', label:'รหัสผ่านสำหรับแอป Zoho', tip:'สำหรับบัญชีองค์กรที่ใช้ smtppro.zoho.com ตรวจชื่อเซิร์ฟเวอร์ใน Zoho ก่อนเชื่อมต่อ'},
+ smtp:{name:'SMTP อื่น ๆ', label:'รหัสผ่านหรือคีย์ SMTP', tip:'ใช้คีย์เฉพาะเมื่อผู้ให้บริการระบุว่าใช้แทนรหัส SMTP ได้ เซิร์ฟเวอร์ต้องตรงกับที่ผู้ดูแลกำหนดไว้'}
+};
+const MAIL_ALERTS = [
+ ['login','พนักงานเข้าสู่ระบบ'],['logout','พนักงานออกจากระบบ'],['addDebtor','เพิ่มรายการลูกหนี้'],
+ ['undoRequest','ขอกลับไปค้างชำระ'],['newcustomer','เพิ่มลูกค้าใหม่'],['profile','แก้ไขโปรไฟล์'],
+ ['payment','รับชำระเงิน'],['cash','บันทึกเงินสด']
+];
+function mailChoice(em){
+ if(em.provider!=='smtp')return em.provider||'gmail';
+ if(em.smtpUser&&em.smtpUser!==em.fromEmail)return 'smtp';
+ return Object.keys(MAIL_OPTIONS).find(k=>MAIL_OPTIONS[k].host&&MAIL_OPTIONS[k].host===em.smtpHost)||'smtp';
+}
+function mailPanel(em){
+ const mode=mailChoice(em);
+ const sender=em.provider==='gmail'?(em.smtpUser||em.fromEmail):em.fromEmail;
+ return `<div class="panel acc-mail">
+  <div class="panel-head"><h3><i data-lucide="mail"></i> อีเมลแจ้งเตือนลูกหนี้</h3>
+    <label class="mail-toggle"><input type="checkbox" id="em_en" ${em.enabled?'checked':''}> เปิดส่งอีเมล</label>
+  </div>
+  <div class="panel-body">
+   <div class="form-grid" id="mailAccount">
+    <div class="field"><label for="em_prov">ผู้ให้บริการ</label><select id="em_prov">${Object.entries(MAIL_OPTIONS).map(([k,v])=>'<option value="'+k+'" '+(mode===k?'selected':'')+'>'+v.name+'</option>').join('')}</select></div>
+    <div class="field"><label for="em_from">อีเมลผู้ส่ง</label><input type="email" id="em_from" value="${esc(sender)}" autocomplete="off" placeholder="name@example.com" maxlength="254"></div>
+    <div class="field" data-custom><label for="em_host">เซิร์ฟเวอร์ SMTP</label><input id="em_host" value="${esc(mode==='smtp'?em.smtpHost:'')}" placeholder="smtp.example.com" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+    <div class="field" data-custom><label for="em_user">ชื่อบัญชี SMTP</label><input id="em_user" value="${esc(mode==='smtp'?em.smtpUser:'')}" placeholder="เว้นว่างเพื่อใช้อีเมลผู้ส่ง" autocomplete="off"></div>
+    <div class="field" data-port><label for="em_port">พอร์ต SMTP</label><select id="em_port"><option value="465">465 · TLS</option><option value="587" ${String(em.smtpPort)==='587'?'selected':''}>587 · STARTTLS</option></select></div>
+    <div class="field full"><label for="em_key" id="mailKeyLabel">รหัสส่งอีเมล</label>
+     <input type="password" id="em_key" maxlength="1024" autocomplete="new-password" autocapitalize="none" spellcheck="false" aria-describedby="mailKeyTip">
+     <small class="help-text" id="mailKeyTip"></small>
+    </div>
+   </div>
+   <div class="mail-check">
+    <button type="button" class="btn btn-ghost" id="verifyEmail"><i data-lucide="shield-check"></i> ตรวจการเชื่อมต่อ</button>
+    <p id="mailCheckStatus" role="status" aria-live="polite">ตรวจบัญชีผู้ส่งโดยไม่ส่งอีเมล</p>
+   </div>
+   <div class="mail-block">
+    <h4>ผู้รับและเวลาส่งรายงาน</h4>
+    <div class="form-grid">
+     <div class="field full"><label for="em_to">อีเมลแอดมินผู้รับแจ้งเตือน</label><input id="em_to" inputmode="email" value="${esc(em.adminEmail)}" placeholder="ระบุได้สูงสุด 10 ที่อยู่ คั่นด้วยจุลภาค"></div>
+     <label class="mail-toggle"><input type="checkbox" id="em_reports" ${em.reportsEnabled?'checked':''}> ส่งรายงานลูกหนี้ตามเวลา</label>
+     <div class="field"><label for="em_times">เวลาไทย สูงสุด 4 รอบต่อวัน</label><input id="em_times" value="${esc((em.reportTimes||['08:00','18:00']).join(', '))}" placeholder="08:00, 18:00"></div>
+    </div>
+   </div>
+   <div class="mail-block"><h4>กิจกรรมที่แจ้งเตือน</h4>
+    <div class="mail-alerts">${MAIL_ALERTS.map(([k,label])=>'<label class="mail-toggle"><input type="checkbox" data-alert="'+k+'" '+(em.alerts[k]?'checked':'')+'> '+label+'</label>').join('')}</div>
+   </div>
+   <div class="mail-actions"><button type="button" class="btn btn-primary" id="saveEmail"><i data-lucide="save"></i> บันทึกการตั้งค่า</button>
+    <small class="help-text">ระบบจะตรวจบัญชีก่อนบันทึกและเก็บรหัสใหม่แบบเข้ารหัส</small></div>
+   <p id="mailSaveStatus" role="status" aria-live="polite"></p>
+  </div>
+ </div>`;
+}
+function bindMailPanel(original){
+ const panel=$('.acc-mail'),provider=$('#em_prov'),key=$('#em_key');
+ const check=$('#verifyEmail'),save=$('#saveEmail'),status=$('#mailCheckStatus'),notice=$('#mailSaveStatus');
+ let base=FreshySync.clone(original),proof=null,busy=false;
+ const show=(el,text,state='')=>{el.dataset.state=state;el.textContent=text;};
+ function resetProof(){
+  proof=null;
+  show(status,'ตรวจบัญชีผู้ส่งโดยไม่ส่งอีเมล');
+  show(notice,'');
+  key.placeholder=provider.value===mailChoice(base)&&(base.smtpPass||base.apiKey)?'เว้นว่างเพื่อใช้รหัสเดิม':'กรอกรหัสจากผู้ให้บริการ';
+ }
+ function changeProvider(){
+  key.value='';
+  const choice=MAIL_OPTIONS[provider.value];
+  $('#mailKeyLabel').textContent=choice.label;
+  $('#mailKeyTip').textContent=choice.tip;
+  panel.querySelectorAll('[data-custom]').forEach(el=>el.hidden=provider.value!=='smtp');
+  panel.querySelector('[data-port]').hidden=!choice.host&&provider.value!=='smtp';
+  resetProof();
+ }
+ changeProvider();
+ if(window.FRESHY_PREVIEW)return;
+ provider.addEventListener('change',changeProvider);
+ panel.querySelectorAll('#mailAccount input,#em_port').forEach(el=>{
+  el.addEventListener('input',resetProof);
+  el.addEventListener('change',resetProof);
+ });
+ function readProfile(){
+  const choice=MAIL_OPTIONS[provider.value],custom=provider.value==='smtp';
+  return FreshyFeatures.mailProfile({
+   provider:choice.host?'smtp':provider.value,fromEmail:$('#em_from').value,
+   smtpHost:choice.host||$('#em_host').value,smtpPort:$('#em_port').value,smtpUser:custom?$('#em_user').value:''
+  });
+ }
+ function sameAccount(profile){
+  try{
+   const current=FreshyFeatures.mailProfile({...base,fromEmail:base.provider==='gmail'?(base.smtpUser||base.fromEmail):base.fromEmail});
+   return FreshySync.equal(profile,current);
+  }catch{return false;}
+ }
+ async function verify(profile){
+  if(!key.value&&proof&&FreshySync.equal(proof.profile,profile))return proof;
+  if(!key.value&&!sameAccount(profile))throw Error('กรอกรหัสใหม่สำหรับบัญชีผู้ส่งนี้');
+  const password=key.value?FreshyFeatures.mailPassword(profile.provider,key.value):undefined;
+  show(status,'กำลังตรวจการเชื่อมต่อ…');
+  const result=await apiRequest('/api/email',{method:'POST',cache:'no-store',redirect:'error',
+   body:JSON.stringify({type:'verifySettings',profile,password})});
+  if(!result.verified||(password&&!result.sealed?.startsWith('fwmail:v1:')))throw Error('ยังตรวจสอบบัญชีผู้ส่งไม่ได้');
+  proof={profile,sealed:result.sealed};
+  key.value='';
+  if(proof.sealed)key.placeholder='ตรวจสอบรหัสใหม่แล้ว รอกดบันทึก';
+  show(status,'ยืนยันบัญชีผ่าน SMTP แล้ว ยังไม่ได้ส่งอีเมล','success');
+  return proof;
+ }
+ async function perform(saving){
+  if(busy||!isAdmin()||window.FRESHY_PREVIEW)return;
+  if(!authIdentity){show(status,'กรุณาเข้าสู่ระบบออนไลน์ด้วยบัญชีแอดมิน','error');return;}
+  const controls=[...panel.querySelectorAll('input,select,button')].filter(el=>!el.disabled);
+  busy=true;controls.forEach(el=>el.disabled=true);
+  let target=status;
+  try{
+   show(notice,'');
+   if(!saving){await verify(readProfile());return;}
+   target=notice;
+   const enabled=$('#em_en').checked,recipientText=$('#em_to').value.trim();
+   const adminEmail=(enabled||recipientText)?FreshyFeatures.mailRecipients(recipientText).join(', '):'';
+   const reportsEnabled=$('#em_reports').checked;
+   const reportTimes=FreshyFeatures.scheduleTimes($('#em_times').value.trim()||(!reportsEnabled?base.reportTimes:''));
+   const alerts={...base.alerts};
+   panel.querySelectorAll('[data-alert]').forEach(el=>alerts[el.dataset.alert]=el.checked);
+   const next={...base,enabled,adminEmail,reportsEnabled,reportTimes,alerts};
+   if(!enabled&&!key.value&&!proof?.sealed&&
+      (provider.value!==mailChoice(base)||$('#em_from').value.trim()!==(base.provider==='gmail'?(base.smtpUser||base.fromEmail||''):(base.fromEmail||'')))){
+    throw Error('หากต้องการเปลี่ยนบัญชีผู้ส่ง กรุณากรอกรหัสใหม่ก่อนบันทึก');
+   }
+   if(enabled||key.value||proof?.sealed){
+    target=status;
+    const profile=readProfile();
+    if(key.value||proof?.sealed||!sameAccount(profile)||(!base.apiKey&&!base.smtpPass)){
+     const result=await verify(profile);
+     if(result.sealed){
+      Object.assign(next,profile,{smtpPass:'',apiKey:''});
+      next[profile.provider==='resend'?'apiKey':'smtpPass']=result.sealed;
+     }
+    }
+   }
+   target=notice;
+   if(!panel.isConnected)return;
+   show(notice,'กำลังบันทึก…');
+   if(!await flushOnline())throw Error('ยังมีข้อมูลรอซิงก์ กรุณาลองใหม่เมื่อเชื่อมต่อแล้ว');
+   if(!panel.isConnected||!isAdmin())return;
+   if(!FreshySync.equal(base,DB.settings.email))throw Error('มีการเปลี่ยนการตั้งค่าอีเมลจากเครื่องอื่น กรุณาเปิดหน้านี้อีกครั้ง');
+   const expected=FreshySync.clone(remoteSettings),before=FreshySync.shared(DB);
+   const saved=await rpc('freshy_apply',{changes:[{collection:'settings',id:'settings',expected,value:{...expected,email:next}}]});
+   acceptRemote(saved,FreshySync.diff(before,FreshySync.shared(DB)));
+   broadcastOnlineChange();
+   base=FreshySync.clone(DB.settings.email);
+   proof=null;key.value='';
+   key.placeholder=base.smtpPass||base.apiKey?'เว้นว่างเพื่อใช้รหัสเดิม':'กรอกรหัสจากผู้ให้บริการ';
+   show(notice,enabled?'บันทึกและเปิดการส่งอีเมลแล้ว':'บันทึกแล้ว ขณะนี้ปิดการส่งอีเมล','success');
+  }catch(e){
+   const message=/CONFLICT/.test(e.message)?'การตั้งค่าเปลี่ยนไปแล้ว กรุณาเปิดหน้านี้อีกครั้ง':e.message;
+   show(target,message,'error');
+   if(target===status&&saving)show(notice,'ยังไม่ได้บันทึก กรุณาตรวจข้อมูลบัญชีผู้ส่ง','error');
+  }finally{
+   busy=false;
+   controls.forEach(el=>el.disabled=false);
+   markWriteControls();
+  }
+ }
+ check.onclick=()=>perform(false);
+ save.onclick=()=>perform(true);
+}
+
 function renderSettings(){
   const s=DB.settings; const u=me();
   if(!isAdmin()&&settingTab!=='profile')settingTab='profile';
@@ -2384,21 +2570,7 @@ function renderSettings(){
       </div>
       <button class="btn btn-gold" id="addVillage"><i data-lucide="plus"></i> เพิ่มหมู่บ้าน</button></div></div>`;
   }
-  else if(settingTab==='email')body=`<div class="panel"><div class="panel-head"><h3><i data-lucide="mail"></i> การตั้งค่าอีเมลแจ้งเตือน</h3></div><div class="panel-body"><div class="form-grid">
-    <label class="perm-item full"><input type="checkbox" id="em_en" ${s.email.enabled?'checked':''}> เปิดใช้งานการส่งอีเมลแจ้งเตือน</label>
-    <div class="field full"><label>อีเมลแอดมินสำหรับรับการแจ้งเตือน</label><input id="em_to" value="${esc(s.email.adminEmail)}"></div>
-    <div class="field"><label>ผู้ให้บริการ</label><select id="em_prov" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px"><option value="gmail" ${s.email.provider==='gmail'?'selected':''}>Google Gmail (App Password)</option><option value="resend" ${s.email.provider==='resend'?'selected':''}>Resend API</option><option value="smtp" ${s.email.provider==='smtp'?'selected':''}>SMTP</option></select></div>
-    <div class="field"><label>รหัสส่งอีเมล (Gmail App Password / SMTP Password / API Key)</label><input type="password" id="em_key" value="${esc(['gmail','smtp'].includes(s.email.provider)?(s.email.smtpPass||s.email.apiKey||''):s.email.apiKey||'')}"></div>
-    <div class="field full"><label>อีเมลผู้ส่ง (Gmail ที่ออก App Password)</label><input id="em_from" value="${esc(s.email.fromEmail||'')}"></div><div class="field"><label>SMTP Host (ใช้เมื่อเลือก SMTP)</label><input id="em_host" value="${esc(s.email.smtpHost)}"></div>
-    <div class="field"><label>SMTP Port</label><input id="em_port" value="${esc(s.email.smtpPort)}"></div>
-    <div class="field"><label>SMTP User</label><input id="em_user" value="${esc(s.email.smtpUser)}"></div>
-    <div class="field full"><label>เวลาส่งรายงาน (เวลาประเทศไทย คั่นด้วยจุลภาค)</label><input id="em_times" value="${esc((s.email.reportTimes||['08:00','18:00']).join(','))}" placeholder="08:00,18:00"><label class="perm-item"><input type="checkbox" id="em_reports" ${s.email.reportsEnabled?'checked':''}> เปิดรายงานตามเวลา</label><p class="help-text">Gmail ใช้ App Password ของบัญชีที่เปิดการยืนยัน 2 ขั้นตอน ไม่ต้องใช้ API Key · การส่งขณะปิดระบบต้องตั้งค่าเซิร์ฟเวอร์งานอัตโนมัติ</p></div><div class="field full" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      <label class="perm-item"><input type="checkbox" id="al_login" ${s.email.alerts.login?'checked':''}> แจ้งพนักงานล็อกอิน</label>
-      <label class="perm-item"><input type="checkbox" id="al_logout" ${s.email.alerts.logout?'checked':''}> แจ้งพนักงานออกระบบ</label>
-      <label class="perm-item"><input type="checkbox" id="al_add" ${s.email.alerts.addDebtor?'checked':''}> แจ้งเพิ่มรายการลูกหนี้</label>
-      <label class="perm-item"><input type="checkbox" id="al_undo" ${s.email.alerts.undoRequest?'checked':''}> แจ้งคำขอกลับไปค้าง</label>
-      <label class="perm-item"><input type="checkbox" id="al_new" ${s.email.alerts.newcustomer!==false?'checked':''}> แจ้งเพิ่มลูกค้าใหม่</label><label class="perm-item"><input type="checkbox" id="al_profile" ${s.email.alerts.profile!==false?'checked':''}> แจ้งแก้ไขโปรไฟล์</label><label class="perm-item"><input type="checkbox" id="al_payment" ${s.email.alerts.payment!==false?'checked':''}> แจ้งรับชำระ</label><label class="perm-item"><input type="checkbox" id="al_cash" ${s.email.alerts.cash!==false?'checked':''}> แจ้งรายการเงินสด</label></div>
-  </div><button class="btn btn-primary" id="saveEmail" style="margin-top:6px"><i data-lucide="save"></i> บันทึก</button></div></div>`;
+  else if(settingTab==='email')body=mailPanel(s.email);
   else if(settingTab==='accessHours'){const h=FreshyFeatures.accessHours(s.accessHours);body=`<div class="panel"><div class="panel-head"><h3><i data-lucide="clock-3"></i> เวลาเข้าใช้งานของพนักงาน</h3></div><div class="panel-body"><p class="help-text">แอดมินกำหนดช่วงเวลาสำหรับพนักงานทุกคนได้ ใช้เวลาไทย (Asia/Bangkok) แอดมินเข้าใช้งานได้ตลอดเวลา</p><label class="perm-item"><input id="accessHoursEnabled" type="checkbox" ${h.enabled?'checked':''}> จำกัดเวลาเข้าใช้งานของพนักงาน</label><div class="form-grid access-hours-fields"><div class="field"><label for="accessHoursStart">เวลาเริ่มเข้าใช้งาน</label><input id="accessHoursStart" type="time" value="${h.start}" required></div><div class="field"><label for="accessHoursEnd">เวลาสิ้นสุดการใช้งาน</label><input id="accessHoursEnd" type="time" value="${h.end}" required></div></div><p class="help-text">มีผลทุกวัน เวลาเริ่มรวมในช่วงใช้งาน เวลาสิ้นสุดจะล็อกทันที หากเวลาสิ้นสุดน้อยกว่าเวลาเริ่ม หมายถึงสิ้นสุดในวันถัดไป เมื่อปิดข้อจำกัด พนักงานเข้าได้ตลอดเวลา</p><p class="help-text">รายการที่บันทึกแล้วและรายการรอส่งยังเก็บอยู่ เมื่อเข้าใช้งานได้อีกครั้งระบบจะตรวจสอบและส่งต่อ</p><button class="btn btn-primary" id="saveAccessHours"><i data-lucide="save"></i> บันทึกเวลาเข้าใช้งาน</button><p id="accessHoursSaveStatus" class="help-text" role="status"></p></div></div>`;}
   else if(settingTab==='system')body=`<div class="panel"><div class="panel-head"><h3><i data-lucide="settings-2"></i> ระบบและข้อมูล</h3></div><div class="panel-body">
     <p style="font-size:13px;color:var(--muted);margin-bottom:10px">เลือกหมวดข้อมูลที่ต้องการสำรอง หรือเลือกทั้งหมด (แอดมินเท่านั้น)</p>
@@ -2531,7 +2703,7 @@ function renderSettings(){
     }
     dbRemove('villages',village.id); renderNav(); renderSettings();
   }));
-  bind('#saveEmail',async()=>{try{const provider=$('#em_prov').value;const reportTimes=FreshyFeatures.scheduleTimes($('#em_times').value);Object.assign(s.email,{enabled:$('#em_en').checked,adminEmail:$('#em_to').value.trim(),provider,fromEmail:$('#em_from').value.trim(),smtpHost:$('#em_host').value,smtpPort:$('#em_port').value,smtpUser:$('#em_user').value.trim(),reportTimes,reportsEnabled:$('#em_reports').checked,alerts:{login:$('#al_login').checked,logout:$('#al_logout').checked,addDebtor:$('#al_add').checked,undoRequest:$('#al_undo').checked,newcustomer:$('#al_new').checked,profile:$('#al_profile').checked,payment:$('#al_payment').checked,cash:$('#al_cash').checked}});s.email[['gmail','smtp'].includes(provider)?'smtpPass':'apiKey']=$('#em_key').value.trim().replace(provider==='gmail'?/\s/g:/$^/g,'');dbSave();toast(authIdentity?(await flushOnline()?'บันทึกการตั้งค่าลงฐานข้อมูลแล้ว':'ค่าตั้งค่ายังรอส่ง โปรดตรวจสถานะฐานข้อมูล'):'บันทึกในโหมดสาธิตแล้ว',authIdentity&&FreshySync.diff(remoteBase,FreshySync.shared(DB)).length?'info':'success');}catch(e){toast(e.message,'error');}});
+  if(settingTab==='email')bindMailPanel(s.email);
   bind('#backupBtn',()=>{
     const all=[...document.querySelectorAll('.bk')].find(c=>c.dataset.col==='all').checked;
     const data={};

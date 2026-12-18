@@ -60,6 +60,39 @@ function duplicateCustomerMatches(customers,reviews){
  }
  return matches;
 }
-const api={bangkokParts,accessHours,accessWindow,latestBackupDate,csv,villageCode,scheduleTimes,shortDocumentNumber,documentSnapshot,duplicateCustomerMatches,similarNamedCustomers};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FreshyFeatures=api;
+const mailbox=/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+function mailRecipients(value){
+ const list=[...new Set((Array.isArray(value)?value.join(','):String(value||'')).split(/[,;\n\r\uFF0C\uFF1B]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
+ if(!list.length||list.length>10||list.some(x=>!mailbox.test(x)))throw Error('กรอกอีเมลผู้รับให้ถูกต้อง สูงสุด 10 ที่อยู่ คั่นด้วยจุลภาค อัฒภาค หรือขึ้นบรรทัดใหม่');
+ return list;
+}
+// Used by the settings form and the authenticated mail service.
+function mailProfile(input){
+ const provider=input?.provider;
+ if(!['gmail','resend','smtp'].includes(provider))throw Error('กรุณาเลือกผู้ให้บริการอีเมล');
+ const field=(name,max=254)=>{
+  const v=input[name]??'';
+  if(typeof v!=='string'||v.length>max||/[\x00-\x1f\x7f]/.test(v))throw Error('ตรวจสอบข้อมูลบัญชีอีเมลผู้ส่ง');
+  return v.trim();
+ };
+ const fromEmail=field('fromEmail');
+ if(!mailbox.test(fromEmail))throw Error('กรอกอีเมลผู้ส่งให้ถูกต้อง');
+ const smtp=provider==='smtp';
+ const smtpHost=smtp?field('smtpHost').toLowerCase():'';
+ const smtpPort=smtp?String(input.smtpPort||'587'):'587';
+ const smtpUser=smtp?(field('smtpUser')||fromEmail):'';
+ if(smtp&&!/^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}$/.test(smtpHost))throw Error('กรอกชื่อเซิร์ฟเวอร์ SMTP จากผู้ให้บริการ');
+ if(smtp&&!['465','587'].includes(smtpPort))throw Error('เลือกพอร์ต 465 หรือ 587');
+ return {provider,fromEmail,smtpHost,smtpPort,smtpUser};
+}
+function mailPassword(provider,raw){
+ if(typeof raw!=='string'||!raw.trim()||raw.length>1024||/[\x00-\x1f\x7f]/.test(raw))throw Error('กรอกรหัสส่งอีเมลจากผู้ให้บริการ');
+ const key=provider==='gmail'?raw.replace(/\s/g,''):raw.trim();
+ if(provider==='gmail'&&!/^[a-zA-Z0-9]{16}$/.test(key))throw Error('Gmail ต้องใช้รหัสผ่านสำหรับแอป 16 ตัวจากบัญชีผู้ส่ง');
+ if(provider==='resend'&&!/^re_[A-Za-z0-9_-]+$/.test(key))throw Error('คีย์ Resend ต้องขึ้นต้นด้วย re_ กรุณาตรวจสอบที่มาของคีย์');
+ if(provider==='smtp'&&/^re_/.test(key))throw Error('หากเป็นคีย์ Resend ให้เลือกผู้ให้บริการ Resend API');
+ return key;
+}
+const api={bangkokParts,accessHours,accessWindow,latestBackupDate,csv,villageCode,scheduleTimes,shortDocumentNumber,documentSnapshot,duplicateCustomerMatches,similarNamedCustomers,mailProfile,mailPassword,mailRecipients};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FreshyFeatures=api;
 })(typeof window!=='undefined'?window:globalThis);
 

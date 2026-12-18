@@ -31,7 +31,8 @@ module.exports=async(req,res)=>{
   const settings=data.settings||{},em=settings.email||{};if(!em.enabled||!em.reportsEnabled)return res.json({ok:true,skipped:'disabled'});
   const now=F.bangkokParts(),current=Number(now.time.slice(0,2))*60+Number(now.time.slice(3)),times=F.scheduleTimes(em.reportTimes||['08:00','18:00']);
   const due=times.filter(time=>{const minutes=Number(time.slice(0,2))*60+Number(time.slice(3));return current>=minutes&&current-minutes<=119;});if(!due.length)return res.json({ok:true,skipped:'not-due'});
-  C.serviceHeaders();let sentCount=0;const summary=summarize(data,now.date);
+  if(!process.env.SUPABASE_SERVICE_ROLE_KEY)throw new C.HttpError(409,'ยังส่งตามเวลาไม่ได้ กรุณาแจ้งผู้ดูแลหรือกดส่งรายงานด้วยบัญชีแอดมิน');
+  let sentCount=0;const summary=summarize(data,now.date);
   for(const time of due){
    const key='mailjob:'+now.date+':'+time,lease={status:'sending',startedAt:new Date().toISOString(),leaseUntil:Date.now()+600000};let row=await C.storeRead(key);
    if(row){if(row.value.status==='sent'||row.value.leaseUntil>Date.now())continue;if(!(await C.storeCAS(row,lease)))continue;}

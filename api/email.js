@@ -1,8 +1,25 @@
 'use strict';
 const C=require('./_lib/core'),mail=require('./_lib/mail');const attempts=new Map();const types=new Set(['login','logout','addDebtor','undo','newcustomer','profile','report','payment','cash']);
-module.exports=async(req,res)=>{C.noStore(res);try{if(req.method!=='POST')throw new C.HttpError(405,'ใช้ POST');const payload=await C.authenticate(req),actor=payload.actor;let em=payload.data.settings?.email||{};if(!em.enabled)throw new C.HttpError(403,'ยังไม่เปิดส่งอีเมล');const {type,to,subject,html}=req.body||{};
+const checks=new Map();
+module.exports=async(req,res)=>{C.noStore(res);try{
+ if(req.method!=='POST')throw new C.HttpError(405,'ใช้ POST');
+ const {type,to,subject,html}=req.body||{};
+ const checking=type==='verifySettings';
+ const payload=await C.authenticate(req,checking),actor=payload.actor;
+ let em=payload.data.settings?.email||{};
+ if(checking){
+  const now=Date.now();
+  for(const [id,entry] of checks)if(now-entry.start>=60000)checks.delete(id);
+  const entry=checks.get(actor.id)||{start:now,count:0};
+  checks.set(actor.id,entry);
+  if(++entry.count>5)throw new C.HttpError(429,'ตรวจการเชื่อมต่อถี่เกินไป กรุณารอ 1 นาที');
+  const result=await mail.verifySettings(em,req.body.profile,req.body.password);
+  return res.json({ok:true,...result});
+ }
+ if(!em.enabled)throw new C.HttpError(403,'ยังไม่เปิดส่งอีเมล');
  if(!types.has(type)||typeof subject!=='string'||subject.length>250||typeof html!=='string'||html.length>1800000)throw new C.HttpError(400,'ข้อมูลอีเมลไม่ถูกต้อง');const recipients=mail.recipientList(to);const alertKey={undo:'undoRequest'}[type]||type;if(type!=='report'&&em.alerts?.[alertKey]===false)throw new C.HttpError(403,'ปิดแจ้งเตือนประเภทนี้อยู่');
- if(actor.role!=='admin'){if(type==='report'&&!actor.permissions?.canEmail)throw new C.HttpError(403,'ไม่มีสิทธิ์ส่งรายงาน');if(type!=='report'&&recipients.map(x=>x.toLowerCase()).join(',')!==mail.recipientList(em.adminEmail).map(x=>x.toLowerCase()).join(','))throw new C.HttpError(403,'แจ้งเตือนได้เฉพาะอีเมลแอดมิน');em=(await C.storeRead('settings'))?.value?.email||em;}
+ if(actor.role!=='admin'){if(type==='report'&&!actor.permissions?.canEmail)throw new C.HttpError(403,'ไม่มีสิทธิ์ส่งรายงาน');if(type!=='report'&&recipients.map(x=>x.toLowerCase()).join(',')!==mail.recipientList(em.adminEmail).map(x=>x.toLowerCase()).join(','))throw new C.HttpError(403,'แจ้งเตือนได้เฉพาะอีเมลแอดมิน');if(!process.env.SUPABASE_SERVICE_ROLE_KEY)throw new C.HttpError(409,'ยังส่งจากบัญชีพนักงานไม่ได้ โปรดแจ้งผู้ดูแลระบบ');
+  em=(await C.storeRead('settings'))?.value?.email||em;}
  const now=Date.now();for(const [key,v]of attempts)if(now-v.start>60000)attempts.delete(key);const limit=attempts.get(actor.id)||{start:now,count:0};attempts.set(actor.id,limit);if(++limit.count>30)throw new C.HttpError(429,'ส่งถี่เกินไป กรุณารอสักครู่');let body=html,attachments=[];
  if(req.body.format==='formal'){
   if(type!=='report')throw new C.HttpError(400,'รูปแบบ PDF ใช้กับรายงานเท่านั้น');

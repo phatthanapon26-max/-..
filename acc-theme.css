@@ -1237,3 +1237,36 @@
 @media screen and (prefers-reduced-motion: reduce) {
   .session-notice-card { animation: none; }
 }
+
+@media screen {
+  #appShell .acc-mail .panel-head {display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center}
+  #appShell .acc-mail [hidden] {display:none !important}
+  #appShell .acc-mail .form-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 20px; align-items:start}
+  #appShell .acc-mail .field {min-width:0; margin:0}
+  #appShell .acc-mail .field.full {grid-column:1 / -1}
+  #appShell .acc-mail .field :is(input,select) {width:100%; min-width:0; min-height:44px; border-radius:12px; font:inherit; padding:9px 12px}
+  #appShell .acc-mail .help-text {display:block; margin:5px 0 0; line-height:1.6; color:var(--muted); font-size:13px}
+  #appShell .acc-mail .mail-toggle {display:flex; align-items:center; gap:10px; min-height:44px; margin:0; font-size:14px; cursor:pointer; color:var(--text)}
+  #appShell .acc-mail .mail-toggle input {width:18px; height:18px; min-width:18px; margin:0; accent-color:var(--accent)}
+  #appShell .acc-mail .panel-head .mail-toggle {border:1px solid var(--border); border-radius:22px; padding:4px 15px; background:var(--surface-soft); font-weight:600}
+  #appShell .acc-mail .mail-block {border-top:1px solid var(--border); margin-top:20px; padding-top:18px}
+  #appShell .acc-mail .mail-block h4 {margin:0 0 11px; font-size:16px; color:var(--navy)}
+  #appShell .acc-mail .mail-block .form-grid {align-items:center}
+  #appShell .acc-mail .mail-check,#appShell .acc-mail .mail-actions {display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; margin-top:16px}
+  #appShell .acc-mail .mail-check {border-radius:15px; background:var(--surface-soft); padding:13px; border:1px solid var(--border)}
+  #appShell .acc-mail .btn {min-height:44px}
+  #appShell .acc-mail .mail-alerts {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,214px),1fr)); column-gap:18px}
+  #appShell .acc-mail [role=status] {line-height:1.55; font-size:14px; color:var(--muted); margin:0; overflow-wrap:anywhere}
+  #appShell .acc-mail #mailSaveStatus:not(:empty) {margin-top:10px}
+  #appShell .acc-mail [data-state=success] {color:var(--green); font-weight:600}
+  #appShell .acc-mail [data-state=error] {color:var(--red); font-weight:600}
+  #appShell .acc-mail .mail-actions {border-top:1px solid var(--border); padding-top:18px}
+  #appShell .acc-mail .mail-actions small {margin:0}
+  #appShell .acc-mail #serverFeaturesStatus {border-top:1px solid var(--border); margin-top:16px; padding-top:12px}
+}
+@media screen and (max-width:680px) {
+  #appShell .acc-mail .form-grid {grid-template-columns:minmax(0,1fr) !important; gap:12px}
+  #appShell .acc-mail :is(.mail-check,.mail-actions) .btn {width:100%; justify-content:center}
+  #appShell .acc-mail .mail-check {padding:10px}
+  #appShell .acc-mail .field :is(input,select) {font-size:16px !important}
+}
