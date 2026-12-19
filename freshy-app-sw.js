@@ -8,3 +8,21 @@ self.addEventListener('fetch', event => {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   })));
 });
+
+self.addEventListener('notificationclick', event => {
+  if (event.notification.tag !== 'freshy-acc-duplicates') return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = windows.find(client => {
+      const url = new URL(client.url);
+      return url.origin === self.location.origin && url.pathname === '/';
+    });
+    if (app) {
+      await app.focus();
+      app.postMessage({ type: 'freshy-customer-reviews' });
+      return;
+    }
+    await self.clients.openWindow('/?reviewCustomers=1');
+  })());
+});

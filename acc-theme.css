@@ -1270,3 +1270,92 @@
   #appShell .acc-mail .mail-check {padding:10px}
   #appShell .acc-mail .field :is(input,select) {font-size:16px !important}
 }
+
+@media screen {
+  #appShell .payment-toolbar select {
+    min-height: 42px;
+    padding-inline: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--text);
+  }
+  #appShell .payment-group { margin-block: 18px; overflow: hidden; }
+  #appShell .payment-group .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+  }
+  .payment-group .panel-head span { color: var(--muted); font-size: 13px; }
+  #appShell .payment-group th.ce, #appShell .payment-action { text-align: center; white-space: nowrap; }
+  #appShell .payment-action .btn { min-inline-size: 74px; justify-content: center; }
+  #appShell .payment-card .payment-card-head { align-items: flex-start; gap: 10px; }
+  .payment-card-head h4 { margin: 0 0 10px; color: var(--text); font-size: 17px; overflow-wrap: anywhere; }
+  .payment-card-head strong { flex: none; }
+  .payment-card-actions { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .payment-card-actions-admin { grid-template-columns: repeat(3, minmax(0,1fr)); align-items: stretch; }
+  #appShell .payment-card-actions .btn {
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding-inline: 4px !important;
+    justify-content: center;
+    white-space: normal;
+  }
+  #appShell .payment-card-actions .btn svg { flex: none; }
+  #appShell .payment-history .undoBtn:not(:disabled) { color: var(--accent) !important; }
+  #appShell .payment-history .undoBtn:disabled { overflow-wrap: anywhere; }
+  #appShell .customer-credit.pill { background: color-mix(in srgb, var(--credit-color) 14%, var(--card)) !important; color: var(--credit-color) !important; }
+  #appShell .customer-credit.green { --credit-color: var(--green); }
+  #appShell .customer-credit.blue { --credit-color: var(--blue); }
+  #appShell .customer-credit.gray { --credit-color: var(--muted); }
+  #appShell .customer-credit.red { --credit-color: var(--red); }
+  .duplicate-alert-links { padding-block: 10px; border-bottom: 1px solid var(--border); }
+  .duplicate-alert-links .actions { margin-top: 6px; }
+
+  .connection-alert[hidden] { display: none !important; }
+  .connection-alert {
+    position: fixed;
+    z-index: 1800;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: clamp(18px, 5vw, 52px);
+    overflow: auto;
+    background: #790f25f5;
+    color: white;
+  }
+  .connection-alert-card {
+    width: min(100%, 580px);
+    padding: clamp(20px, 5vw, 40px);
+    border: 1px solid #ffb3be;
+    border-radius: 18px;
+    background: #650d1f;
+  }
+  .connection-alert h2 { margin: 0; color: white; font-size: clamp(24px, 6vw, 38px); }
+  .connection-alert p { margin: 12px 0 24px; color: #ffe8eb; }
+  .connection-alert-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .connection-alert-actions button {
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid #ffd9de;
+    border-radius: 8px;
+    background: transparent;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+  }
+  .connection-alert-actions button:first-child { background: white; color: #650d1f; }
+  .connection-alert-actions button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+  .connection-alert-actions button:disabled { opacity: .65; }
+}
+@media screen and (max-width: 768px) {
+  #appShell .payment-toolbar select { width: 100%; }
+  #appShell .payment-group .panel-head { padding: 12px 14px !important; }
+  #appShell .payment-group .payment-cards { padding: 10px; }
+  #appShell .payment-group .payment-card { padding: 14px; margin-bottom: 10px; box-shadow: none !important; }
+  #appShell .payment-group .payment-card:last-child { margin-bottom: 0; }
+  .payment-card-head strong { font-size: 16px; }
+}

@@ -1,4 +1,12 @@
 begin;
+set local lock_timeout='3s';
+set local statement_timeout='20s';
+select pg_advisory_xact_lock(7248219);
+lock table public.freshy_store in share row exclusive mode;
+
+select set_config('freshy.register_install_checksum',
+ coalesce(jsonb_object_agg(key,encode(sha256(convert_to(value::text,'UTF8')),'hex')),'{}')::text,true)
+from public.freshy_store;
 
 -- New numbers share the existing sequence and transaction lock with normal writes.
 create or replace function public.freshy_next_customer_code(customers jsonb) returns text
@@ -71,8 +79,7 @@ begin
  return new;
 end $$;
 revoke all on function public.freshy_customer_duplicate_guard() from public,anon,authenticated;
-drop trigger if exists freshy_customer_duplicate_guard on public.freshy_store;
-create trigger freshy_customer_duplicate_guard before insert or update of value on public.freshy_store
+create or replace trigger freshy_customer_duplicate_guard before insert or update of value on public.freshy_store
 for each row when (new.key in ('customers','debtors','cashsales')) execute function public.freshy_customer_duplicate_guard();
 
 create or replace function public.freshy_customer_duplicates(
@@ -172,4 +179,15 @@ end $$;
 revoke all on function public.freshy_customer_duplicates(text,text,text,jsonb,jsonb,text) from public,anon;
 grant execute on function public.freshy_customer_duplicates(text,text,text,jsonb,jsonb,text) to authenticated;
 
+do $$
+begin
+ if (select coalesce(jsonb_object_agg(key,encode(sha256(convert_to(value::text,'UTF8')),'hex')),'{}')
+     from public.freshy_store) is distinct from current_setting('freshy.register_install_checksum')::jsonb then
+  raise exception 'CUSTOMER_REGISTER_INSTALL_CHANGED_DATA';
+ end if;
+ if has_function_privilege('anon','public.freshy_customer_duplicates(text,text,text,jsonb,jsonb,text)','execute')
+  or not has_function_privilege('authenticated','public.freshy_customer_duplicates(text,text,text,jsonb,jsonb,text)','execute')
+ then raise exception 'CUSTOMER_REGISTER_INSTALL_INVALID_GRANTS'; end if;
+end $$;
+notify pgrst, 'reload schema';
 commit;

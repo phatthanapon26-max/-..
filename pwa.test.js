@@ -77,8 +77,7 @@ test('the service worker passes through server access decisions and gives a gene
     self: {
       location: { origin },
       addEventListener(name, listener) {
-        assert.equal(name, 'fetch');
-        onFetch = listener;
+        if (name === 'fetch') onFetch = listener;
       },
     },
     async fetch() {
@@ -102,4 +101,31 @@ test('the service worker passes through server access decisions and gives a gene
   assert.equal(response.status, 503);
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.match(await response.text(), /เชื่อมต่อ Freshy Water ไม่ได้/);
+});
+
+test('duplicate notification opens ACC without putting customer names on the device', async () => {
+  let onNotification, opened, message, focused=false, closed=false;
+  const origin='https://acc.freshywater.in.th';
+  const app={url:origin+'/',async focus(){focused=true;},postMessage(value){message=value;}};
+  let windows=[app];
+  runInNewContext(read('freshy-app-sw.js').toString('utf8'),{
+    URL,self:{
+      location:{origin},
+      clients:{async matchAll(){return windows;},async openWindow(url){opened=url;}},
+      addEventListener(name,listener){if(name==='notificationclick')onNotification=listener;},
+    },
+  });
+  function click(tag){
+    let result;
+    onNotification({notification:{tag,close(){closed=true;}},waitUntil(work){result=work;}});
+    return result;
+  }
+  assert.equal(click('other'),undefined);
+  await click('freshy-acc-duplicates');
+  assert(closed&&focused);
+  assert.equal(message.type,'freshy-customer-reviews');
+  assert.equal(opened,undefined);
+  windows=[];
+  await click('freshy-acc-duplicates');
+  assert.equal(opened,'/?reviewCustomers=1');
 });

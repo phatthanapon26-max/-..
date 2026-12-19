@@ -90,6 +90,11 @@ async function waitFor(check){
     w.scrollTo=()=>{};
     w.matchMedia=()=>({matches:false,addEventListener(){}});
     let installed=false,mutations=0;
+    const deviceNotices=[];
+    w.Notification=class {
+      static permission='granted';
+      constructor(title,options){deviceNotices.push({title,...options});}
+    };
     const user={id:adminUid,email:actor.email};
     w.supabase={createClient:()=>({
       auth:{getSession:async()=>({data:{session:{user}}}),getUser:async()=>({data:{user}})},
@@ -122,6 +127,15 @@ async function waitFor(check){
     installed=true;
     q('#retryCustomerReviews').click();
     await waitFor(()=>!q('#retryCustomerReviews'));
+    await waitFor(()=>deviceNotices.length===1);
+    assert.match(deviceNotices[0].body,/พบชื่อซ้ำหรือคล้ายกัน/);
+    assert.doesNotMatch(deviceNotices[0].body,/แม่ลำพิงค์|แม่รำพิงค์/);
+    q('#notificationsBtn').click();
+    assert(q('[data-review-area="nai"]'));
+    q('[data-review-area="nai"]').click();
+    assert(!q('.duplicateReview[data-cid="unrelated"]'), 'The bell opens the pending names filter');
+    q('#toggleDuplicateCustomers').click();
+    assert(q('.duplicateReview[data-cid="unrelated"]'));
     assert.match(q('.duplicateReview[data-cid="nai-copy"]').textContent,/ชื่อคล้าย/);
     q('.duplicateReview[data-cid="nai-copy"]').click();
     q('#duplicatePeer').value=b.id;
@@ -204,6 +218,7 @@ async function waitFor(check){
     assert.deepEqual((await find(a.id)).legacyCashIds,[legacySale.id]);
     assert.deepEqual(await financial(),baseline,'Debt, delivery and approval JSON are unchanged by every register operation');
 
+    assert.equal(deviceNotices.length,1,'Polling and resolving old pairs do not repeat a device alert');
     await archive(await find(c.id),b);
     const archiveOther=await find(c.id);
     assert.equal(archiveOther.area,'other');

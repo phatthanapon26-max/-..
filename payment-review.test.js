@@ -75,6 +75,31 @@ const pause=()=>new Promise(r=>setTimeout(r,20));
  let initial=JSON.parse(seed.window.localStorage.getItem(previewDataKey));seed.window.close();initial.customers=[{id:'ui-c',name:'ข้อมูลของแอดมิน',area:'other',createdBy:'emp_admin'}];initial.debtors=[{...debt('ui-debt','emp_admin'),customerId:'ui-c',customerName:'ข้อมูลของแอดมิน',village:'บ้านดอนนกเอี้ยงเก่า'}];initial.approvals=[];
  let d=dom(initial,'emp_s1'),w=d.window,q=s=>w.document.querySelector(s);q('[data-page="debtorsOther"]').click();assert(q('.payOne'));q('.payOne').click();await pause();initial=JSON.parse(w.localStorage.getItem(previewDataKey));assert.equal(initial.debtors[0].paymentReviewStatus,'pending');q('[data-page="paymentsOther"]').click();assert(q('#pageContent').textContent.includes('รับชำระแล้ว รอแอดมินตรวจสอบ'));assert(!q('.undoBtn').disabled);q('.undoBtn').click();q('#confirmUndo').click();await pause();assert.equal(JSON.parse(w.localStorage.getItem(previewDataKey)).debtors[0].status,'paid');q('#undoReason').value='กดผิด';q('#confirmUndo').click();await pause();initial=JSON.parse(w.localStorage.getItem(previewDataKey));assert.equal(initial.debtors[0].status,'unpaid');q('[data-page="debtorsOther"]').click();q('.payOne').click();await pause();initial=JSON.parse(w.localStorage.getItem(previewDataKey));d.window.close();
  d=dom(initial);w=d.window;q=s=>w.document.querySelector(s);q('[data-page="paymentsOther"]').click();assert(!q('.undoBtn'),'Admin history excludes unapproved receipts');q('[data-page="approvals"]').click();q('.reviewApprove').click();await pause();initial=JSON.parse(w.localStorage.getItem(previewDataKey));assert.equal(initial.debtors[0].paymentReviewStatus,'approved');q('[data-page="paymentsOther"]').click();assert(q('#pageContent').textContent.includes('ตรวจสอบและอนุมัติแล้ว'));assert(q('.payment-reviewer'));d.window.close();
+ const approvedUi=initial.debtors[0];
+ const districtFixture={...initial,debtors:[
+  {...approvedUi,paymentReviewStatus:'approved',village:'บ้านดอนนกเอี้ยงเก่า'},
+  {...approvedUi,id:'ui-phu',paymentReviewStatus:'approved',village:'',villageId:'only-phu-id',customerName:'ลูกค้าภูเขียว'},
+  {...approvedUi,id:'ui-unknown',paymentReviewStatus:'approved',village:'บ้านรอระบุอำเภอ',customerName:'ลูกค้าระบุอำเภอภายหลัง'},
+  {...approvedUi,id:'ui-nai',paymentReviewStatus:'approved',area:'nai',moo:'7',customerName:'ลูกค้าหมู่เจ็ด'}
+ ],villages:[...initial.villages,{id:'only-phu-id',name:'บ้านโนนเสลา'}]};
+ d=dom(districtFixture);w=d.window;q=s=>w.document.querySelector(s);
+ q('[data-page="paymentsKaset"]').click();
+ assert.match(q('.payment-group h3').textContent,/บ้านดอนนกเอี้ยงเก่า/);
+ assert.deepEqual([...w.document.querySelectorAll('.payment-table th')].slice(-3).map(h=>h.textContent),['แก้ไข','ลบ','ยกเลิก']);
+ assert.equal(q('.payment-card-actions').children.length,3);
+ assert.doesNotMatch(q('#paymentResults').textContent,/ลูกค้าภูเขียว|ระบุอำเภอภายหลัง/);
+ q('[data-page="paymentsPhu"]').click();
+ assert.match(q('.payment-group h3').textContent,/บ้านโนนเสลา/);
+ assert.match(q('#paymentResults').textContent,/ลูกค้าภูเขียว/);
+ q('[data-page="paymentsNai"]').click();
+ assert.match(q('.payment-group h3').textContent,/หมู่ที่ 7/);
+ q('[data-page="paymentsOther"]').click();
+ assert.match(q('#paymentResults').textContent,/ระบุอำเภอภายหลัง/);
+ q('#paymentVillageFilter').value='v:โนนเสลา';
+ q('#paymentVillageFilter').dispatchEvent(new w.Event('change'));
+ assert.match(q('#paymentResults').textContent,/ลูกค้าภูเขียว/);
+ assert.doesNotMatch(q('#paymentResults').textContent,/ระบุอำเภอภายหลัง/);
+ d.window.close();
  assert.equal(require('./api/daily-report').summarize({debtors:[{status:'paid',paymentReviewStatus:'pending',paidAt:'2026-10-08T03:00:00Z',total:30},{status:'paid',paymentReviewStatus:'approved',paidAt:'2026-10-08T03:00:00Z',total:40}],cashsales:[]},'2026-10-08').paidTotal,40);
  const unchanged=row(await read(uidStaff),'bulk-two');const settings=(await read()).data.settings;await put('settings',{...settings,_resetRevision:'after-reset'});
  await assert.rejects(()=>command(uidStaff,'receive',['bulk-two'],'','queued-before-reset',{['bulk-two']:unchanged},''),/RESET_STALE/);
