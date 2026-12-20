@@ -3,7 +3,7 @@ const C=require('./_lib/core');
 const PAGE=25;
 function summary(key,document,access){return {id:key.slice(9),docNo:document.docNo||'',title:document.title||'',issuedAt:document.issuedAt||'',author:document.author?.name||'',access};}
 function compare(a,b){return b.issuedAt.localeCompare(a.issuedAt)||b.id.localeCompare(a.id);}
-module.exports=async(req,res)=>{C.noStore(res);try{
+module.exports=async(req,res)=>{if(require('../preview-isolation')||process.env.VERCEL_ENV==='preview'){res.setHeader('Cache-Control','no-store');return res.status(503).json({ok:false,error:'Review Preview: external services disabled'});}C.noStore(res);try{
  if(req.method!=='GET')throw new C.HttpError(405,'ใช้ GET');
  const payload=await C.authenticate(req,true),q=String(req.query?.q||'').trim().slice(0,150);
  let cursor=null;

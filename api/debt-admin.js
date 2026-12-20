@@ -12,7 +12,7 @@ function unseal(value,id){try{const cipher=crypto.createDecipheriv('aes-256-gcm'
 const equal=(a,b)=>{const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;return JSON.stringify(sorted(a))===JSON.stringify(sorted(b));};
 async function apply(req,p,changes){return C.json('/rest/v1/rpc/freshy_apply',{method:'POST',headers:{apikey:C.anon,Authorization:req.headers.authorization,'Content-Type':'application/json','x-freshy-revision':p.data.settings?._resetRevision||''},body:JSON.stringify({changes})});}
 function audit(p,action,detail){const row={id:crypto.randomUUID(),ts:new Date().toISOString(),userId:p.actor.id,userName:p.actor.name,action,detail};return {collection:'audit',id:row.id,expected:null,value:row};}
-module.exports=async(req,res)=>{C.noStore(res);try{
+module.exports=async(req,res)=>{if(require('../preview-isolation')||process.env.VERCEL_ENV==='preview'){res.setHeader('Cache-Control','no-store');return res.status(503).json({ok:false,error:'Review Preview: external services disabled'});}C.noStore(res);try{
  if(!['GET','POST'].includes(req.method))throw new C.HttpError(405,'ใช้ GET หรือ POST');
  if(req.method==='POST'&&req.headers.origin&&new URL(req.headers.origin).host!==(req.headers['x-forwarded-host']||req.headers.host))throw new C.HttpError(403,'คำขอข้ามเว็บไซต์ถูกปฏิเสธ');
  const p=await C.authenticate(req,true),body=req.body||{};

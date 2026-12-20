@@ -53,7 +53,7 @@ async function verify() {
   for (const [index, user] of roster.entries()) {
     await db.query('insert into auth.users values($1,$2,now())', [userId(index), user.email]);
   }
-  await db.exec(readFileSync('database.sql', 'utf8').replace('phatthanapon26@gmail.com', roster[0].email));
+  await db.exec(readFileSync('database.sql', 'utf8').replace('admin@example.invalid', roster[0].email));
   await db.exec(migration);
   await db.exec(migration);
   const store = (key, value) => db.query(

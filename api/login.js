@@ -46,16 +46,18 @@ async function signInWithIdentifier(identifier,password){
   }catch(error){if(error.status!==401)throw error;}
  }
  const adminEmail=C.config.adminEmail;
- if(adminEmail&&(identifier==='7716'||/^emp_[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(identifier))){
+ const adminCode=process.env.ACC_ADMIN_EMPLOYEE_CODE;
+ const matchesAdminCode=Boolean(adminCode&&identifier===adminCode);
+ if(adminEmail&&(matchesAdminCode||/^emp_[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(identifier))){
   const session=await signInWithEmail(adminEmail,password);
-  return verifyMember(session,identifier==='7716'?null:identifier);
+  return verifyMember(session,matchesAdminCode?null:identifier);
  }
  // Account creation in freshy-access derives the managed Auth address from the registry ID.
  const hash=createHash('sha256').update(identifier).digest('hex');
  return verifyMember(await signInWithEmail('employee.'+hash+'@employees.freshywater.in.th',password));
 }
 
-module.exports=async(req,res)=>{
+module.exports=async(req,res)=>{if(require('../preview-isolation')||process.env.VERCEL_ENV==='preview'){res.setHeader('Cache-Control','no-store');return res.status(503).json({ok:false,error:'Review Preview: external services disabled'});}
  C.noStore(res);
  try{
   if(req.method!=='POST')throw new C.HttpError(405,'ใช้ POST');

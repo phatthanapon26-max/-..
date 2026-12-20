@@ -1,6 +1,6 @@
 'use strict';
 const C = require('./_lib/core');
-module.exports = async (req,res) => {
+module.exports = async (req,res) => {if(require('../preview-isolation')||process.env.VERCEL_ENV==='preview'){res.setHeader('Cache-Control','no-store');return res.status(503).json({ok:false,error:'Review Preview: external services disabled'});}
   C.noStore(res);
   try {
     if (req.method !== 'GET') throw new C.HttpError(405,'ใช้ GET');

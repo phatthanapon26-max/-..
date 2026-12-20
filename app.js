@@ -238,7 +238,7 @@ function attachSettingsFeatures(){
 function folderStore(action,value){return new Promise((resolve,reject)=>{const request=indexedDB.open('freshy-backup-preferences',1);request.onupgradeneeded=()=>request.result.createObjectStore('preferences');request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result,tx=db.transaction('preferences',action==='write'?'readwrite':'readonly'),store=tx.objectStore('preferences'),result=action==='write'?store.put(value,'folder'):store.get('folder');result.onsuccess=()=>resolve(result.result);result.onerror=()=>reject(result.error);tx.oncomplete=()=>db.close();};});}
 async function performBackup(manual=false){
  if(backupBusy||!isAdmin()||!authIdentity)return;const due=FreshyFeatures.latestBackupDate(),key='freshy_backup_'+authIdentity.id+'_'+supaCfg().url+'_'+due;
- if(!manual&&localStorage.getItem(key))return;backupBusy=true;
+ if(!manual){let previous;try{previous=JSON.parse(localStorage.getItem(key)||'null');}catch{}if(previous&&(previous.complete===true||Date.now()-Date.parse(previous.time)<3600000))return;}backupBusy=true;
  try{if(!(await flushOnline())||!(await supabaseFetch()))throw Error('ยังมีข้อมูลรอส่ง ไม่สามารถยืนยันสำรองฐานข้อมูลล่าสุดได้');
  let snapshot={schema:2,exportedAt:new Date().toISOString(),data:FreshySync.clone(FreshySync.shared(DB)),rows:[]};try{let cursor=0;do{const page=await apiRequest('/api/backup?cursor='+cursor);snapshot.rows.push(...page.rows);cursor=page.nextCursor;}while(cursor!==null);}catch(e){snapshot.scope='ข้อมูลหลัก และเอกสาร QR ที่อ่านได้ก่อนเกิดข้อผิดพลาด';snapshot.warning=e.message;toast('สำรองข้อมูลหลักได้ แต่เอกสาร QR ยังอ่านไม่ครบ โปรดตรวจการตั้งค่าเซิร์ฟเวอร์','info');}
  snapshot.backupPeriod=due;snapshot.pending=FreshySync.diff(remoteBase,FreshySync.shared(DB));const text=JSON.stringify(snapshot,null,2),filename='freshy-full-backup-'+due+'-'+Date.now()+'.json';
@@ -250,7 +250,24 @@ async function performBackup(manual=false){
 }
 function startAdminSchedule(){
  if(adminScheduleTimer)clearInterval(adminScheduleTimer);if(!isAdmin()||!authIdentity)return;
- const tick=async()=>{if(!session||!authIdentity||!isAdmin()||document.hidden||modalIsOpen())return;if(DB.settings.backup?.enabled!==false)await performBackup();if(DB.settings.email.enabled&&DB.settings.email.reportsEnabled&&Date.now()-lastScheduledAttempt>60000){lastScheduledAttempt=Date.now();try{await apiRequest('/api/daily-report',{method:'POST',body:'{}'});}catch(e){console.warn('งานรายงานยังไม่พร้อม:',e.message);}}};adminScheduleTimer=setInterval(tick,60000);setTimeout(tick,1500);
+ let running=false,completedDate='',completedSlots=new Set();
+ const tick=async()=>{
+  if(running||!session||!authIdentity||!isAdmin()||document.hidden||modalIsOpen()||navigator.onLine===false)return;
+  running=true;
+  try{
+   if(DB.settings.backup?.enabled!==false)await performBackup();
+   const em=DB.settings.email;
+   if(!em.enabled||!em.reportsEnabled)return;
+   const now=FreshyFeatures.bangkokParts(),minutes=Number(now.time.slice(0,2))*60+Number(now.time.slice(3));
+   if(completedDate!==now.date){completedDate=now.date;completedSlots=new Set();}
+   const due=FreshyFeatures.scheduleTimes(em.reportTimes||['08:00','18:00']).filter(time=>{const scheduled=Number(time.slice(0,2))*60+Number(time.slice(3));return minutes>=scheduled&&minutes-scheduled<=119&&!completedSlots.has(time);});
+   if(!due.length||Date.now()-lastScheduledAttempt<300000)return;
+   lastScheduledAttempt=Date.now();
+   const result=await apiRequest('/api/daily-report',{method:'POST',body:'{}'});
+   if(result?.date===now.date&&Array.isArray(result.completedTimes))for(const slot of result.completedTimes)completedSlots.add(slot);
+  }catch(e){console.warn('งานรายงานยังไม่พร้อม:',e.message);}finally{running=false;}
+ };
+ adminScheduleTimer=setInterval(tick,60000);setTimeout(tick,1500);
 }
 
 /* ---------- helpers ---------- */
@@ -757,7 +774,7 @@ async function supabaseFetch(){
    syncBlocked=false;
    setTimeout(()=>{void flushOnline();void retryPaymentCommands();},0);
   }
-  setStatus(syncIssues.length?'ข้อมูลอัปเดตแล้ว · '+syncIssues.length+' รายการต้องตรวจสอบ':'ข้อมูลตรงกับฐานข้อมูลแล้ว','ok');
+  if(typeof flushOnline==='function'&&flushOnline.suspended===authIdentity?.id&&FreshySync.diff(remoteBase,FreshySync.shared(DB)).length)setStatus('พักการส่งซ้ำ · รายการรอส่งยังอยู่ กรุณาตรวจสอบสถานะการบันทึก','warn');else setStatus(syncIssues.length?'ข้อมูลอัปเดตแล้ว · '+syncIssues.length+' รายการต้องตรวจสอบ':'ข้อมูลตรงกับฐานข้อมูลแล้ว','ok');
   return true;
  }catch(error){observeWriteFailure(error);if(writeState!=='session')setWriteState('unavailable');setStatus('กำลังเชื่อมต่อฐานข้อมูลใหม่','warn');return false;}
  finally{syncBusy=false;syncReadPromise=null;updateSyncNotice();}})();return syncReadPromise;
@@ -771,19 +788,20 @@ async function flushOnline(){
  if(syncReadPromise){await syncReadPromise;return flushOnline();}
  if(!authIdentity||!remoteBase||syncBlocked||writePauseMessage())return false;
  flushOnline.lastError='';
- const initialChanges=FreshySync.diff(remoteBase,FreshySync.shared(DB));if(!initialChanges.length)return true;
+ const initialChanges=FreshySync.diff(remoteBase,FreshySync.shared(DB));if(!initialChanges.length){if(flushOnline.suspended===authIdentity.id)flushOnline.suspended=null;syncRetryCount=0;return true;}
+ if(flushOnline.suspended===authIdentity.id){setStatus('พักการส่งซ้ำ · รายการรอส่งยังอยู่ กรุณาตรวจสอบสถานะการบันทึก','warn');return false;}
  syncBusy=true;safeCache();setStatus('กำลังส่ง '+initialChanges.length+' รายการ','warn');
  syncPromise=(async()=>{try{
-  let completed=0,batchSize=10,attempts=0;
+  let completed=0,batchSize=10,attempts=0,conflicts=0,noProgress=0;
   while(true){
    const before=FreshySync.shared(DB),pending=FreshySync.diff(remoteBase,before);if(!pending.length)break;
-   if(++attempts>60){safeCache();clearTimeout(syncRetryTimer);syncRetryTimer=setTimeout(()=>flushOnline(),100);return false;}
+   if(++attempts>60){safeCache();clearTimeout(syncRetryTimer);if(completed>0){syncRetryTimer=setTimeout(()=>flushOnline(),1000);return false;}throw Error('SYNC_NO_PROGRESS_LIMIT');}
    const chunk=pending.slice(0,batchSize);setStatus('ส่งแล้ว '+completed+' · รอส่ง '+pending.length,'warn');
    let payload;
    try{payload=await rpc('freshy_apply',{changes:chunk});}
    catch(error){
     if(/RESET_STALE/.test(error.message||'')){acceptRemote(await rpc('freshy_read'),FreshySync.diff(remoteBase,FreshySync.shared(DB)));toast('แอดมินล้างข้อมูลแล้ว · สำเนารายการเดิมยังเก็บไว้ในข้อมูลรอส่ง','info');return false;}
-    if(/CONFLICT:/.test(error.message||'')){acceptRemote(await rpc('freshy_read'),FreshySync.diff(remoteBase,FreshySync.shared(DB)));continue;}
+    if(/CONFLICT:/.test(error.message||'')){acceptRemote(await rpc('freshy_read'),FreshySync.diff(remoteBase,FreshySync.shared(DB)));if(!FreshySync.diff(remoteBase,FreshySync.shared(DB)).length)break;if(++conflicts>=3)throw Error('SYNC_CONFLICT_LIMIT');continue;}
     if(/MEMBER_NOT_FOUND|JWT|PGRST202/.test(error.message||''))throw error;
     if(/FORBIDDEN|ONLY|REQUIRED|IMMUTABLE|INVALID|CLOSED|DUPLICATE|CUSTOMER_ARCHIVED/.test(error.message||'')){
      if(chunk.length>1){batchSize=1;continue;}
@@ -792,7 +810,7 @@ async function flushOnline(){
     throw error;
    }
    const during=FreshySync.diff(before,FreshySync.shared(DB));
-   acceptRemote(payload,pending.slice(chunk.length).concat(during));lastSyncAt=Date.now();completed+=chunk.length;broadcastOnlineChange();
+   acceptRemote(payload,pending.slice(chunk.length).concat(during));lastSyncAt=Date.now();conflicts=0;const remaining=FreshySync.diff(remoteBase,FreshySync.shared(DB));if(FreshySync.equal(pending,remaining)){if(++noProgress>=3)throw Error('SYNC_NO_PROGRESS_LIMIT');}else{noProgress=0;completed+=chunk.length;broadcastOnlineChange();}
    updateSyncNotice();
   }
   syncRetryCount=0;clearTimeout(syncRetryTimer);setStatus(syncIssues.length?'บันทึกครบ · '+syncIssues.length+' รายการต้องตรวจสอบ':'บันทึกออนไลน์ครบ '+completed+' รายการ','ok');syncViewDirty=true;refreshSyncedView();return true;
@@ -800,7 +818,8 @@ async function flushOnline(){
   observeWriteFailure(error);
   flushOnline.lastError=error.message;syncBlocked=/MEMBER_NOT_FOUND|PGRST202|JWT/.test(error.message);
   safeCache();syncRetryCount=Math.min(syncRetryCount+1,6);const wait=Math.min(30000,1000*Math.pow(2,syncRetryCount-1));
-  setStatus(syncBlocked?'บัญชีต้องตรวจสอบ · ข้อมูลรอส่งยังอยู่':'เก็บรายการไว้ในเครื่อง · ส่งซ้ำอัตโนมัติ','warn');clearTimeout(syncRetryTimer);if(!syncBlocked)syncRetryTimer=setTimeout(()=>flushOnline(),wait);return false;
+   const suspend=/SYNC_(?:CONFLICT|NO_PROGRESS)_LIMIT/.test(error.message||'')||syncRetryCount>=5;if(suspend&&authIdentity)flushOnline.suspended=authIdentity.id;
+   setStatus(suspend?'พักการส่งซ้ำ · รายการรอส่งยังอยู่ กรุณาตรวจสอบสถานะการบันทึก':syncBlocked?'บัญชีต้องตรวจสอบ · ข้อมูลรอส่งยังอยู่':'เก็บรายการไว้ในเครื่อง · ส่งซ้ำอัตโนมัติ','warn');clearTimeout(syncRetryTimer);if(!syncBlocked&&!suspend)syncRetryTimer=setTimeout(()=>flushOnline(),wait);return false;
  }finally{syncBusy=false;syncPromise=null;updateSyncNotice();}})();return syncPromise;
 }
 function supabasePush(){if(!authIdentity||!remoteBase)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>flushOnline(),350);}
@@ -813,12 +832,20 @@ async function startRealtime(){
  if(!authIdentity||!supaCfg())return;
  const client=authFor(supaCfg());
  if(realtimeChannel){try{await client.removeChannel(realtimeChannel);}catch(e){}}
+ clearTimeout(realtimeRefreshTimer);realtimeRefreshTimer=null;
+ const owner=authIdentity?.id;let reviewRefresh=false,lastSignalRefresh=0;
  // Broadcast carries no business data; receivers fetch only after a successful commit.
  // This avoids the high CPU cost of decoding Postgres WAL on small Supabase plans.
  realtimeChannel=client.channel('freshy-data-v1',{config:{broadcast:{self:false}}})
   .on('broadcast',{event:'freshy-updated'},message=>{
-   if(message?.payload?.customerReviews&&isAdmin())void loadCustomerReviews(true);
-   if(!realtimeRefreshTimer)realtimeRefreshTimer=setTimeout(()=>{realtimeRefreshTimer=null;if(document.visibilityState==='visible'||isAdmin())void refreshLiveData();},700);
+   if(!owner||authIdentity?.id!==owner||document.visibilityState!=='visible'||navigator.onLine===false)return;
+   if(message?.payload?.customerReviews&&isAdmin())reviewRefresh=true;
+   if(!realtimeRefreshTimer)realtimeRefreshTimer=setTimeout(()=>{
+    realtimeRefreshTimer=null;if(authIdentity?.id!==owner||document.visibilityState!=='visible'||navigator.onLine===false){reviewRefresh=false;return;}
+    lastSignalRefresh=Date.now();const forceReview=reviewRefresh;reviewRefresh=false;
+    if(forceReview&&isAdmin())void loadCustomerReviews(true);
+    void refreshLiveData();
+   },Math.max(700,5000-(Date.now()-lastSignalRefresh)));
   })
   .subscribe(status=>{if(status==='SUBSCRIBED'&&session&&!syncBusy&&!syncBlocked&&!FreshySync.diff(remoteBase,FreshySync.shared(DB)).length)setStatus('เชื่อมต่อฐานข้อมูลแบบเรียลไทม์','ok');});
 }
@@ -843,7 +870,7 @@ async function resolvePending(){
  const rows=syncIssues.map((item,index)=>{const c=item.change,v=c.value||c.expected||{},current=(remoteBase[c.collection]||[]).find(x=>x.id===c.id)||{},label=v.customerName||v.name||v.code||v.action||c.id,oldReset=/ก่อนแอดมินล้าง/.test(item.reason);return '<tr><td><input type="checkbox" class="retry-issue" value="'+index+'" '+(oldReset?'disabled':'')+' aria-label="เลือก '+esc(label)+'"></td><td>'+esc(label)+'<small>'+esc(oldReset?'สำเนาก่อนล้างระบบ':syncErrorText(item.reason))+'</small></td><td>'+esc(current.total??current.name??current.status??'—')+'</td><td>'+esc(v.total??v.name??v.status??'—')+'</td></tr>';}).join('');
  openModal('<div class="modal-head"><h3>สถานะการบันทึกข้อมูล</h3><button class="x" onclick="closeModal()">×</button></div><div class="modal-body"><p>รอส่ง '+changes.length+' รายการ · ต้องตรวจสอบ '+syncIssues.length+' รายการ</p><p class="help-text">ระบบส่งรายการที่ถูกต้องต่อได้โดยอัตโนมัติ สำเนารายการที่มีปัญหายังอยู่ในเครื่อง เลือกเฉพาะรายการที่ต้องการใช้ข้อมูลของคุณแทนค่าออนไลน์แล้วส่งใหม่</p>'+ (rows?'<div class="tbl-scroll"><table class="tbl sync-review"><thead><tr><th>เลือก</th><th>รายการ</th><th>ออนไลน์</th><th>ข้อมูลของคุณ</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="sync-empty"><i data-lucide="cloud-check"></i><b>'+(changes.length?'กำลังส่งรายการเข้าฐานข้อมูล':'ข้อมูลบันทึกครบแล้ว')+'</b></div>')+'</div><div class="modal-foot"><button class="btn btn-ghost" id="exportPending">ดาวน์โหลดสำเนา</button><button class="btn btn-primary" id="retryPending">ส่งรายการที่เลือก / ซิงก์อีกครั้ง</button></div>');
  $('#exportPending').onclick=()=>downloadSystemSnapshot({exportedAt:new Date().toISOString(),changes,issues:syncIssues},'freshy-pending');
- $('#retryPending').onclick=async()=>{try{const selected=[...document.querySelectorAll('.retry-issue:checked')].map(el=>+el.value);await supabaseFetch();const next=[];for(const index of selected){const item=syncIssues[index];if(!item||/ก่อนแอดมินล้าง/.test(item.reason))continue;const change=item.change,expected=change.collection==='settings'?remoteBase.settings:(remoteBase[change.collection]||[]).find(x=>x.id===change.id)||null;next.push({...change,expected});}const remaining=syncIssues.filter((_,index)=>!selected.includes(index));const current=FreshySync.diff(remoteBase,FreshySync.shared(DB));syncIssues=remaining;installRemote({actor:me(),data:{...remoteBase,settings:remoteSettings||remoteBase.settings}},current.concat(next));syncBlocked=false;safeCache();closeModal();await flushOnline();refreshSyncedView();}catch(error){toast(error.message,'error');}};
+ $('#retryPending').onclick=async()=>{try{const selected=[...document.querySelectorAll('.retry-issue:checked')].map(el=>+el.value);if(!(await supabaseFetch()))throw Error('ยังเชื่อมต่อฐานข้อมูลไม่ได้ · รายการรอส่งยังอยู่');const next=[];for(const index of selected){const item=syncIssues[index];if(!item||/ก่อนแอดมินล้าง/.test(item.reason))continue;const change=item.change,expected=change.collection==='settings'?remoteBase.settings:(remoteBase[change.collection]||[]).find(x=>x.id===change.id)||null;next.push({...change,expected});}const remaining=syncIssues.filter((_,index)=>!selected.includes(index));const current=FreshySync.diff(remoteBase,FreshySync.shared(DB));syncIssues=remaining;installRemote({actor:me(),data:{...remoteBase,settings:remoteSettings||remoteBase.settings}},current.concat(next));syncBlocked=false;flushOnline.suspended=null;syncRetryCount=0;safeCache();closeModal();await flushOnline();refreshSyncedView();}catch(error){toast(error.message,'error');}};
 }
 function syncErrorText(message){if(/CUSTOMER_ARCHIVED/.test(message))return 'ลูกค้ารายนี้ถูกเก็บในทะเบียนชื่อซ้ำ กรุณาตรวจสอบลูกค้าที่ใช้งานอยู่';if(/CONFLICT|เครื่องอื่น/.test(message))return 'ข้อมูลถูกแก้จากเครื่องอื่น';if(/OWNER|FORBIDDEN|ONLY|IMMUTABLE/.test(message))return 'ต้องตรวจสอบสิทธิ์หรือส่งคำขอให้แอดมิน';if(/DUPLICATE/.test(message))return 'มีข้อมูลหรือรหัสซ้ำ';if(/INVALID|REQUIRED/.test(message))return 'ข้อมูลบางช่องยังไม่ถูกต้องหรือไม่ครบ';return message;}
 window.resolvePending=resolvePending;
@@ -853,21 +880,7 @@ function downloadSystemSnapshot(data,label){
 }
 function openRealReset(){
  if(!isAdmin())return;
- openModal(`<div class="modal-head"><h3>ล้างข้อมูลระบบ</h3><button class="x" onclick="closeModal()">×</button></div><div class="modal-body"><p>เลือกข้อมูลที่ต้องการล้างจากฐานข้อมูลจริง การล้างไม่สามารถย้อนกลับได้ ควรดาวน์โหลดสำรองก่อน</p><label class="perm-item"><input type="radio" name="resetMode" value="partial" checked> ล้างเฉพาะข้อมูลที่เลือก</label><label class="perm-item"><input type="radio" name="resetMode" value="all"> ล้างระบบทั้งหมด</label><div id="resetCategories" class="perm-grid">${Object.entries(FreshyData.resetCategories).map(([k,label])=>`<label class="perm-item"><input type="checkbox" class="reset-category" value="${k}"> ${esc(label)}</label>`).join('')}</div><p class="help-text">ล้างทั้งหมด: ลบลูกค้า ลูกหนี้ ประวัติรับชำระ ขายสด พนักงานอื่น เอกสาร QR อีเมล ข้อมูลในหน้ากู้คืน และการตั้งค่า เก็บบัญชีแอดมินที่ใช้งานอยู่ การเชื่อมต่อ และบันทึกการล้างครั้งนี้ไว้ บัญชีเข้าสู่ระบบของพนักงานจะหมดสิทธิ์เข้าโรงงาน</p><div class="field"><label>รหัสยืนยันการล้างข้อมูล</label><input type="password" id="resetCode" autocomplete="off" inputmode="numeric" maxlength="4" placeholder="กรอกรหัสยืนยัน"></div><p id="resetError" role="alert"></p></div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">ยกเลิก</button><button class="btn btn-danger" id="confirmReset">ยืนยันล้างข้อมูล</button></div>`);
- document.querySelectorAll('[name="resetMode"]').forEach(el=>el.onchange=()=>{const all=document.querySelector('[name="resetMode"]:checked').value==='all';document.querySelectorAll('.reset-category').forEach(x=>{x.disabled=all;});});
- $('#confirmReset').onclick=async()=>{
-  const full=document.querySelector('[name="resetMode"]:checked').value==='all',categories=[...document.querySelectorAll('.reset-category:checked')].map(x=>x.value),code=$('#resetCode').value;
-  if(!full&&!categories.length){$('#resetError').textContent='กรุณาติ๊กเลือกข้อมูลอย่างน้อยหนึ่งส่วน';return;}
-  if(!['7716','7816'].includes(code)){$('#resetError').textContent='รหัสยืนยันไม่ถูกต้อง';return;}
-  const btn=$('#confirmReset');btn.disabled=true;btn.textContent='กำลังล้างข้อมูล…';
-  try{
-   if(authIdentity){if(!(await flushOnline()))throw Error('ต้องบันทึกข้อมูลรอส่งให้สำเร็จก่อนล้าง');if(!full&&categories.includes('emailLogs')&&DB.sentEmails.some(x=>x.type==='deleted-debt'&&x.status==='deleted'))throw Error('ยังมีข้อมูลที่ลบรอกู้คืน จึงไม่ล้างประวัติส่วนนี้เพื่อรักษาสำเนากู้คืน');const payload=await rpc('freshy_reset',{categories,confirmation_code:code,expected_revision:remoteBase.settings._resetRevision||'',full_reset:full});installRemote(payload,[]);broadcastOnlineChange();}
-   else{const actor=FreshySync.clone(me()),connection=DB.settings.db;const removed=DB.debtors.filter(d=>full||categories.includes('customers')||categories.includes(d.status==='paid'?'paid':'unpaid')).map(d=>d.id);if(full){for(const k of SUPA_COLS)DB[k]=k==='settings'?defaultSettings():[];DB.employees=[actor];}
-    else{DB.debtors=DB.debtors.filter(d=>!removed.includes(d.id));DB.approvals=DB.approvals.filter(a=>!removed.includes(a.debtorId));for(const k of categories){if(['customers','cashsales','products','villages','audit','approvals'].includes(k))DB[k]=[];if(k==='employees')DB.employees=[actor];if(k==='settings')DB.settings=defaultSettings();if(k==='documents')DB.sentEmails=DB.sentEmails.filter(x=>x.type!=='document');if(k==='emailLogs')DB.sentEmails=DB.sentEmails.filter(x=>['document','deleted-debt'].includes(x.type));}}
-    DB.settings.db=connection;DB.settings._resetRevision=uid();audit('ล้างข้อมูล',full?'ทั้งหมด (เก็บแอดมินปัจจุบัน)':categories.join(', '));safeCache();}
-   closeModal();refreshUserChip();renderPage();toast(authIdentity?'ล้างข้อมูลที่เลือกจากฐานข้อมูลแล้ว':'ล้างข้อมูลในโหมดสาธิตแล้ว','success');
-  }catch(e){$('#resetError').textContent=e.message;btn.disabled=false;btn.textContent='ยืนยันล้างข้อมูล';}
- };
+ toast('ปิดการล้างข้อมูลระบบเพื่อรักษายอดหนี้ ประวัติ และเอกสาร','error');
 }
 async function exportSettingsCsv(){
  if(!isAdmin())return;try{if(authIdentity){if(!(await flushOnline()))throw Error('กรุณาบันทึกข้อมูลรอส่งก่อนดาวน์โหลด');installRemote(await rpc('freshy_read'),[]);}const kind=$('#csvKind').value,blob=new Blob([FreshyFeatures.csv(FreshyData.headers,FreshyData.cells(DB,kind))],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='freshy-'+kind+'-'+todayStr()+'.csv';a.click();URL.revokeObjectURL(url);toast('ดาวน์โหลด CSV แล้ว','success');}catch(e){toast(e.message,'error');}
@@ -880,7 +893,7 @@ async function previewCsvImport(file){
 }
 
 async function clearDemoData(){
- if(!isAdmin())return;const keys=['customers','debtors','cashsales','approvals'];const count=keys.reduce((s,k)=>s+DB[k].filter(x=>x.isDemo===true).length,0);if(!count){toast('ไม่มีรายการที่ระบุว่าเป็นข้อมูลจำลอง ข้อมูลจริงยังคงอยู่','info');return;}
+ if(!isAdmin())return;if(authIdentity||DB.settings.db.mode==='supabase'){toast('ปิดการล้างข้อมูลบนระบบจริง','error');return;}const keys=['customers','debtors','cashsales','approvals'];const count=keys.reduce((s,k)=>s+DB[k].filter(x=>x.isDemo===true).length,0);if(!count){toast('ไม่มีรายการที่ระบุว่าเป็นข้อมูลจำลอง ข้อมูลจริงยังคงอยู่','info');return;}
  if(!confirm('ล้างเฉพาะข้อมูลจำลอง '+count+' รายการ? ข้อมูลจริง ผู้ใช้ และค่าตั้งค่าจะคงอยู่'))return;
  downloadSystemSnapshot({exportedAt:new Date().toISOString(),data:FreshySync.shared(DB)},'freshy-before-demo-reset');for(const key of keys)DB[key]=DB[key].filter(x=>x.isDemo!==true);audit('ล้างข้อมูลจำลอง',count+' รายการ');dbSave();const online=authIdentity?await flushOnline():true;toast(online?'ล้างข้อมูลจำลองแล้ว ค่าตั้งค่าและข้อมูลจริงยังอยู่':'รายการล้างยังรอส่ง กรุณาตรวจสถานะฐานข้อมูล',online?'success':'info');renderPage();
 }
@@ -1140,7 +1153,7 @@ function renderDashboard() {
   const employeeRows = staff.map(employee => {
     const cash = cashSum(cashToday.filter(row => row.createdBy === employee.id));
     const debt = sum(newDebt.filter(row => row.createdBy === employee.id), 'total');
-    return `<tr><td>${esc(employee.code === '7716' ? 'ADMIN' : employee.code)}</td><td><b>${esc(employee.name)}</b></td>
+    return `<tr><td>${esc(employee.role === 'admin' ? 'ADMIN' : employee.code)}</td><td><b>${esc(employee.name)}</b></td>
       <td class="num">${fmtN(cash)}</td><td class="num">${fmtN(debt)}</td><td class="num"><b>${fmtN(cash + debt)}</b></td></tr>`;
   }).join('');
 
@@ -2068,7 +2081,7 @@ function loadCustomerReviews(retry=false){
  const state=customerReviewSession();
  if(state.pending)return state.pending;
  // Poll the confirmed decisions so a missed broadcast cannot leave alerts stale.
- const delay=state.error?30000:15000;
+ const delay=state.error?120000:60000;
  if(!retry&&Date.now()-(state.checkedAt||0)<delay)return Promise.resolve(state.loaded);
  const reviews=state.reviews,wasLoaded=state.loaded,oldError=state.error;
  state.pending=rpc('freshy_customer_duplicates',{action:'list'}).then(result=>{
@@ -2835,9 +2848,9 @@ function renderSettings(){
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-navy" id="backupBtn"><i data-lucide="download"></i> สำรองข้อมูลที่เลือก (JSON)</button>
-      <button class="btn btn-ghost" id="restoreBtn"><i data-lucide="upload"></i> กู้คืนจากไฟล์สำรอง</button>
+      <button class="btn btn-ghost" id="restoreBtn" ${authIdentity||DB.settings.db.mode==='supabase'?'disabled':''}><i data-lucide="upload"></i> กู้คืนจากไฟล์สำรอง</button>
       <input type="file" id="restoreFile" accept="application/json" style="display:none">
-      <button class="btn btn-danger" id="resetBtn"><i data-lucide="trash-2"></i> ล้างข้อมูลระบบ</button><button class="btn btn-ghost" id="clearDemoBtn">ล้างเฉพาะข้อมูลจำลอง</button>
+      <button class="btn btn-ghost" id="resetBtn" type="button" disabled title="ปิดเพื่อรักษาข้อมูล">ปิดการล้างข้อมูลระบบ</button><button class="btn btn-ghost" id="clearDemoBtn" ${authIdentity||DB.settings.db.mode==='supabase'?'disabled':''}>ล้างเฉพาะข้อมูลจำลอง</button>
     </div>
     <div style="margin-top:18px"><h4>นำเข้าและส่งออก CSV</h4><p class="help-text">ลูกค้าและลูกหนี้ค้างชำระ · นำเข้าได้สูงสุด 2,000 แถว โดยตรวจสอบก่อนบันทึกทั้งหมด</p><div class="toolbar"><select id="csvKind"><option value="all">ลูกค้าและลูกหนี้ค้างชำระ</option><option value="customers">ลูกค้า</option><option value="debtors">ลูกหนี้ค้างชำระ</option></select><button id="settingsExportCsv" class="btn btn-navy">ดาวน์โหลด CSV</button><button id="settingsImportCsv" class="btn btn-primary">นำเข้า CSV</button><button id="csvTemplate" class="btn btn-ghost">ดาวน์โหลดแบบฟอร์ม CSV</button><input id="settingsCsvFile" type="file" accept=".csv,text/csv" hidden></div><p class="help-text">ใช้หัวคอลัมน์จากแบบฟอร์ม: type = customers หรือ debtors, area = nai หรือ other, วันที่ YYYY-MM-DD หรือ DD/MM/พ.ศ. · ระบุ customerId เพื่อเชื่อมลูกหนี้กับลูกค้า · ไฟล์ส่งออกนำกลับเข้าได้</p></div><div style="margin-top:18px"><h4 style="font-size:13px;color:var(--navy);margin-bottom:8px">อีเมลแจ้งเตือนที่ส่งล่าสุด (${DB.sentEmails.filter(e=>!['document','deleted-debt'].includes(e.type)).length} รายการ)</h4>
     ${DB.sentEmails.filter(e=>!['document','deleted-debt'].includes(e.type)).slice(0,5).map(e=>'<div class="audit-item"><span class="ts">'+thDateTime(e.ts)+'</span><span><b>'+esc(e.subject)+'</b> — '+esc(e.status)+'</span></div>').join('')||'<span style="color:var(--muted);font-size:12.5px">ยังไม่มี</span>'}</div>
@@ -2959,11 +2972,11 @@ function renderSettings(){
     if(!Object.keys(data).length){toast('กรุณาเลือกหมวดข้อมูลอย่างน้อย 1 หมวด','error');return;}
     const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='freshywater-backup-'+todayStr()+'.json';a.click();toast('ดาวน์โหลดไฟล์สำรองแล้ว ('+Object.keys(data).length+' หมวด)','success');
   });
-  bind('#restoreBtn',()=>$('#restoreFile').click());
+  bind('#restoreBtn',()=>{if(authIdentity||DB.settings.db.mode==='supabase'){toast('กู้คืนข้อมูลจริงได้เฉพาะขั้นตอนกู้คืนฐานข้อมูลแยกที่ผ่านการตรวจสอบ','error');return;}$('#restoreFile').click();});
   const rf=$('#restoreFile');if(rf)rf.addEventListener('change',e=>{
-    const f=e.target.files[0];if(!f)return;
+    const f=e.target.files[0];if(!f)return;if(authIdentity||DB.settings.db.mode==='supabase'){toast('ปิดการเขียนทับข้อมูลจริงด้วยไฟล์สำรอง','error');e.target.value='';return;}
     const rd=new FileReader();rd.onload=()=>{
-      try{requireWritable();const parsed=JSON.parse(rd.result),data=parsed.data||parsed;
+      try{if(authIdentity||DB.settings.db.mode==='supabase')throw Error('ปิดการเขียนทับข้อมูลจริงด้วยไฟล์สำรอง');requireWritable();const parsed=JSON.parse(rd.result),data=parsed.data||parsed;
         if(!data||typeof data!=='object')throw new Error('ไฟล์ไม่ถูกต้อง');
         if(!confirm('จะกู้คืนข้อมูลจากไฟล์นี้หรือ? ข้อมูลที่มีอยู่จะถูกผสานทับ (คีย์เดียวกันจะถูกแทนที่)'))return;
         Object.keys(data).forEach(k=>{if(SUPA_COLS.includes(k)&&Array.isArray(data[k])&&DB[k]!==undefined){if(authIdentity){const rows=new Map(DB[k].map(x=>[x.id,x]));data[k].forEach(x=>{if(x&&typeof x==='object'){x.id=x.id||uid();if(k!=='audit'||!rows.has(x.id))rows.set(x.id,x);}});DB[k]=Array.from(rows.values());}else DB[k]=data[k];}});
@@ -3249,7 +3262,7 @@ const mobileNavScrim=$('#mobileNavScrim');
 if(mobileNavScrim)mobileNavScrim.addEventListener('click', () => setSidebarOpen(false, true));
 
 /* ============================================================
-   REAL TIME SYNC (broadcast ทันที, polling สำรองทุก 15 วินาที)
+   REAL TIME SYNC (broadcast ทันที, polling สำรองในแท็บที่ใช้งานทุก 60 วินาที)
    ============================================================ */
 let lastDataHash='';
 function dataHash(){return [DB.debtors.length,DB.cashsales.length,DB.audit.length,DB.customers.length].join('_');}
@@ -3262,7 +3275,7 @@ setInterval(()=>{
   // ถ้าโหมด Sheets จะดึงจาก /api/sheets ทุก 15 วินาที
 },15000);
 // Broadcast refreshes immediately; a visible-tab poll recovers missed events.
-setInterval(()=>{if(authIdentity&&(document.visibilityState==='visible'||isAdmin()))void refreshLiveData();},15000);
+setInterval(()=>{if(authIdentity&&document.visibilityState==='visible'&&navigator.onLine!==false)void refreshLiveData();},60000);
 
 /* ============================================================
    INIT

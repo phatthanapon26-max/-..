@@ -1,7 +1,7 @@
 'use strict';
 const C=require('./_lib/core'),mail=require('./_lib/mail');const attempts=new Map();const types=new Set(['login','logout','addDebtor','undo','newcustomer','profile','report','payment','cash']);
 const checks=new Map();
-module.exports=async(req,res)=>{C.noStore(res);try{
+module.exports=async(req,res)=>{if(require('../preview-isolation')||process.env.VERCEL_ENV==='preview'){res.setHeader('Cache-Control','no-store');return res.status(503).json({ok:false,error:'Review Preview: external services disabled'});}C.noStore(res);try{
  if(req.method!=='POST')throw new C.HttpError(405,'ใช้ POST');
  const {type,to,subject,html}=req.body||{};
  const checking=type==='verifySettings';

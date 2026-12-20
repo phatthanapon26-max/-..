@@ -58,21 +58,22 @@ revoke all on public.freshy_store from public, anon, authenticated;
 insert into public.freshy_store(key,value) values('employees','[]') on conflict do nothing;
 -- Bootstrap an actual account. This does not copy demonstration customers or debts.
 do $$
-declare admin_email text := 'phatthanapon26@gmail.com'; existing jsonb; person jsonb;
+declare admin_email text := 'CHANGE_ADMIN_EMAIL@example.com'; existing jsonb; person jsonb; admin_code text := nullif(current_setting('freshy.bootstrap_admin_code',true),'');
 begin
  if admin_email = 'CHANGE_ADMIN_EMAIL@example.com' then
   raise exception 'Replace CHANGE_ADMIN_EMAIL@example.com with the confirmed admin login email first';
  end if;
+ if admin_code is null then raise exception 'Set freshy.bootstrap_admin_code to an approved administrator employee code before bootstrap'; end if;
  if not exists(select 1 from auth.users where lower(email)=lower(admin_email) and email_confirmed_at is not null) then
   raise exception 'Create and confirm the admin account in Authentication > Users first';
  end if;
  select value into existing from public.freshy_store where key='employees' for update;
  select x into person from jsonb_array_elements(existing) x where lower(x->>'email')=lower(admin_email) limit 1;
  if person is null then
-  person := jsonb_build_object('id','emp_'||gen_random_uuid()::text,'email',lower(admin_email),'name','ผู้ดูแลระบบ','code','7716','role','admin','permissions',jsonb_build_object('pages','{}'::jsonb,'canPrint',true,'canEmail',true));
+  person := jsonb_build_object('id','emp_'||gen_random_uuid()::text,'email',lower(admin_email),'name','ผู้ดูแลระบบ','code',admin_code,'role','admin','permissions',jsonb_build_object('pages','{}'::jsonb,'canPrint',true,'canEmail',true));
   existing := existing || jsonb_build_array(person);
  else
-  existing := (select jsonb_agg(case when x->>'id'=person->>'id' then x||'{"role":"admin","code":"7716"}'::jsonb else x end) from jsonb_array_elements(existing) x);
+  existing := (select jsonb_agg(case when x->>'id'=person->>'id' then x||jsonb_build_object('role','admin','code',admin_code) else x end) from jsonb_array_elements(existing) x);
  end if;
  update public.freshy_store set value=existing where key='employees';
 end $$;
@@ -438,55 +439,13 @@ revoke all on function public.freshy_payment(jsonb,text,text,jsonb,text,text) fr
 grant execute on function public.freshy_payment(jsonb,text,text,jsonb,text,text) to authenticated;
 
 
+-- Bulk reset is permanently disabled. Use a separately reviewed isolated recovery procedure.
 create or replace function public.freshy_reset(categories jsonb, confirmation_code text, expected_revision text, full_reset boolean default false) returns jsonb
-language plpgsql security definer set search_path=pg_catalog,public as $$
-declare actor jsonb; chosen text[]; k text; revision text; new_revision text:=gen_random_uuid()::text; removed_ids text[]; before_counts jsonb:='{}'; r record;
+language plpgsql security invoker set search_path=pg_catalog,public as $$
 begin
- perform pg_advisory_xact_lock(7248219);
- actor:=public.freshy_actor();
- if actor->>'role' is distinct from 'admin' then raise exception 'ADMIN_ONLY_RESET' using errcode='42501'; end if;
- if confirmation_code is null or confirmation_code not in ('7716','7816') then raise exception 'INVALID_RESET_CODE' using errcode='42501'; end if;
- select coalesce(value->>'_resetRevision','') into revision from public.freshy_store where key='settings';
- if coalesce(expected_revision,'') is distinct from coalesce(revision,'') then raise exception 'RESET_STALE' using errcode='PT409'; end if;
- if categories is null or jsonb_typeof(categories)<>'array' then raise exception 'INVALID_RESET_SELECTION'; end if;
- select array_agg(x) into chosen from jsonb_array_elements_text(categories) x;
- if not coalesce(full_reset,false) and coalesce(cardinality(chosen),0)=0 then raise exception 'RESET_SELECTION_REQUIRED'; end if;
- foreach k in array coalesce(chosen,array[]::text[]) loop
-  if k is null or k not in ('unpaid','paid','customers','cashsales','employees','products','villages','audit','approvals','documents','emailLogs','settings') then raise exception 'INVALID_RESET_SELECTION'; end if;
- end loop;
- for r in select key,value from public.freshy_store where jsonb_typeof(value)='array' loop
-  before_counts:=before_counts||jsonb_build_object(r.key,jsonb_array_length(r.value));
- end loop;
- if coalesce(full_reset,false) then
-  delete from public.freshy_store;
-  insert into public.freshy_store(key,value) values('employees',jsonb_build_array(actor)),('settings',jsonb_build_object('_resetRevision',new_revision));
- else
-  select coalesce(array_agg(x->>'id'),array[]::text[]) into removed_ids
-  from public.freshy_store s,jsonb_array_elements(s.value) x where s.key='debtors'
-  and ('customers'=any(chosen) or (x->>'status'='unpaid' and 'unpaid'=any(chosen)) or (x->>'status'='paid' and 'paid'=any(chosen)));
-  update public.freshy_store set value=(select coalesce(jsonb_agg(x),'[]'::jsonb) from jsonb_array_elements(value) x where not (x->>'id'=any(removed_ids))),updated_at=now() where key='debtors';
-  update public.freshy_store set value=(select coalesce(jsonb_agg(x),'[]'::jsonb) from jsonb_array_elements(value) x where not coalesce(x->>'debtorId'=any(removed_ids),false)),updated_at=now() where key='approvals';
-  foreach k in array chosen loop
-   if k in ('customers','cashsales','products','villages','audit','approvals') then
-    insert into public.freshy_store(key,value) values(k,'[]'::jsonb) on conflict(key) do update set value='[]'::jsonb,updated_at=now();
-   elsif k='employees' then update public.freshy_store set value=jsonb_build_array(actor),updated_at=now() where key=k;
-   elsif k='settings' then update public.freshy_store set value='{}'::jsonb,updated_at=now() where key=k;
-   elsif k='documents' then
-    delete from public.freshy_store where key like 'document:%';
-    update public.freshy_store set value=(select coalesce(jsonb_agg(x),'[]'::jsonb) from jsonb_array_elements(value) x where coalesce(x->>'type','')<>'document'),updated_at=now() where key='sentEmails';
-   elsif k='emailLogs' then
-    update public.freshy_store set value=(select coalesce(jsonb_agg(x),'[]'::jsonb) from jsonb_array_elements(value) x where x->>'type'='document'),updated_at=now() where key='sentEmails';
-    delete from public.freshy_store where key like 'mail-job:%';
-   end if;
-  end loop;
-  insert into public.freshy_store(key,value) values('settings',jsonb_build_object('_resetRevision',new_revision)) on conflict(key) do update set value=public.freshy_store.value||jsonb_build_object('_resetRevision',new_revision),updated_at=now();
- end if;
- insert into public.freshy_store(key,value) values('audit','[]'::jsonb) on conflict do nothing;
- update public.freshy_store set value=value||jsonb_build_array(jsonb_build_object('id',gen_random_uuid()::text,'ts',now(),'userId',actor->>'id','userName',actor->>'name','action','ล้างข้อมูล','detail',case when full_reset then 'ทั้งหมด (เก็บบัญชีแอดมินปัจจุบัน)' else array_to_string(chosen,', ') end)),updated_at=now() where key='audit';
- return public.freshy_read()||jsonb_build_object('reset',jsonb_build_object('full',coalesce(full_reset,false),'categories',categories,'before',before_counts));
+ raise exception 'ACC_DATA_RESET_DISABLED' using errcode='42501';
 end $$;
-revoke all on function public.freshy_reset(jsonb,text,text,boolean) from public,anon;
-grant execute on function public.freshy_reset(jsonb,text,text,boolean) to authenticated;
+revoke execute on function public.freshy_reset(jsonb,text,text,boolean) from public, anon, authenticated;
 
 create or replace function public.freshy_public_qr(customer_id text) returns jsonb
 language plpgsql stable security definer set search_path=pg_catalog,public as $$
