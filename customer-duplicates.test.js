@@ -48,7 +48,7 @@ async function waitFor(check){
     await pg.exec(`create role anon; create role authenticated; create schema auth;
       create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
       create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
-      insert into auth.users values ('${adminUid}','phatthanapon26@gmail.com',now()),('${staffUid}','staff@example.test',now());`);
+      insert into auth.users values ('${adminUid}','admin@example.invalid',now()),('${staffUid}','staff@example.test',now());`);
     await pg.exec(fs.readFileSync('database.sql','utf8'));
     const admin=async()=>pg.query("select set_config('test.uid',$1,false)",[adminUid]);
     await admin();

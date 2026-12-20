@@ -16,7 +16,7 @@ const pause=()=>new Promise(r=>setTimeout(r,20));
 (async()=>{
  const pg=new PGlite();
  await pg.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
- insert into auth.users values('${uidAdmin}','phatthanapon26@gmail.com',now()),('${uidStaff}','staff@fixture.test',now()),('${uidOther}','other@fixture.test',now());`);
+ insert into auth.users values('${uidAdmin}','admin@example.invalid',now()),('${uidStaff}','staff@fixture.test',now()),('${uidOther}','other@fixture.test',now());`);
  await pg.exec(fs.readFileSync('database.sql','utf8'));
  const as=async(who,fn)=>pg.transaction(async tx=>{await tx.query("select set_config('test.uid',$1,true)",[who]);return fn(tx);});
  const read=async(who=uidAdmin)=>as(who,async tx=>(await tx.query('select freshy_read() as payload')).rows[0].payload);

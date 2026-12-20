@@ -2,7 +2,18 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const root=__dirname;
-const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+const reviewOnly=require('./preview-isolation');
+if(reviewOnly&&process.env.VERCEL_ENV==='production')throw Error('ACC review safety lock: production build forbidden');
+const isolatedPreview=reviewOnly||process.env.VERCEL_ENV==='preview';
+const demoConfig='window.FRESHY_PREVIEW=true;window.FRESHY_CONFIG={mode:"demo"};\n';
+const read=name=>{
+ if(isolatedPreview&&name==='deploy-config.js')return demoConfig;
+ if(isolatedPreview&&name==='database.sql')return '-- Isolated ACC Preview: no database setup or connection.\n';
+ if(isolatedPreview&&name==='database-config.js')return 'window.FRESHY_SQL="";\n';
+ const content=fs.readFileSync(path.join(root,name),'utf8');
+ if(isolatedPreview&&name==='index.html')return content.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,'contact@example.invalid');
+ return content;
+};
 fs.writeFileSync(path.join(root,'database-config.js'),'window.FRESHY_SQL='+JSON.stringify(read('database.sql'))+';\n');
 let html=read('index.html').replace(/<!-- freshy-pwa:start -->[\s\S]*?<!-- freshy-pwa:end -->\n/, '<link rel="icon" type="image/png" href="/brand-icon.png?v=2"><link rel="apple-touch-icon" href="/brand-icon.png?v=2"><meta name="theme-color" content="#f0f8ff">');
 html=html.replace(/<link\s+rel="stylesheet"\s+href="([^\"]+)"\s*>/g,(_,src)=>'<style>'+read(src.split('?')[0])+'</style>');
@@ -11,7 +22,7 @@ html=html.replace(/url\(['"]?(vendor\/fonts\/[^)'"\s]+)['"]?\)/g,(_,src)=>'url(d
 fs.writeFileSync(path.join(root,'freshy-water-standalone.html'),html.trimEnd()+'\n');
 const output=path.join(root,'dist');
 fs.mkdirSync(output,{recursive:true});
-for(const name of ['districts.js','acc-theme.css','freshy-signin.css','acc-water-at-dusk.webp','invoice.js','invoice.css','fresh-ui.css','brand-icon.png','brand-cover.png','daily-debts.js','index.html','app.js','dashboard.js','modern.css','sync.js','features.js','payments.js','data-tools.js','ui.css','report.css','document.html','document.css','document-view.js','document-signatures.js','signature-page.js','signatures.css','deploy-config.js','database-config.js','freshy-water-standalone.html','database.sql'])fs.copyFileSync(path.join(root,name),path.join(output,name));
+for(const name of ['districts.js','acc-theme.css','freshy-signin.css','acc-water-at-dusk.webp','invoice.js','invoice.css','fresh-ui.css','brand-icon.png','brand-cover.png','daily-debts.js','index.html','app.js','dashboard.js','modern.css','sync.js','features.js','payments.js','data-tools.js','ui.css','report.css','document.html','document.css','document-view.js','document-signatures.js','signature-page.js','signatures.css','deploy-config.js','database-config.js','freshy-water-standalone.html','database.sql']){if(isolatedPreview&&['deploy-config.js','index.html','database.sql','database-config.js'].includes(name))fs.writeFileSync(path.join(output,name),read(name));else fs.copyFileSync(path.join(root,name),path.join(output,name));}
 fs.cpSync(path.join(root,'freshy-app'),path.join(output,'freshy-app'),{recursive:true});
 fs.copyFileSync(path.join(root,'freshy-app-sw.js'),path.join(output,'freshy-app-sw.js'));
 fs.cpSync(path.join(root,'vendor'),path.join(output,'vendor'),{recursive:true});
