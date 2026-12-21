@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "review/acc-quota-v2": false
+    }
+  },
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
