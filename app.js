@@ -412,7 +412,7 @@ function dbLoad(){
 /* ---------- Supabase (ฐานข้อมูลออนไลน์) ---------- */
 const SUPA_COLS=FreshySync.collections;
 const SUPA_SQL=window.FRESHY_SQL||'ดูไฟล์ database.sql ในชุดติดตั้ง';
-let authClient=null,authIdentity=null,remoteBase=null,remoteSettings=null,syncBusy=false,syncTimer=null,syncRetryTimer=null,syncPromise=null,syncBlocked=false,syncRetryCount=0,realtimeChannel=null,realtimeRefreshTimer=null,syncReadPromise=null,syncIssues=[],syncViewDirty=false,lastSyncAt=0,remoteRecorders=[];
+let authClient=null,authIdentity=null,remoteBase=null,remoteSettings=null,syncBusy=false,syncTimer=null,syncRetryTimer=null,syncPromise=null,syncBlocked=false,syncRetryCount=0,realtimeChannel=null,syncReadPromise=null,syncIssues=[],syncViewDirty=false,lastSyncAt=0,remoteRecorders=[];
 let operatingLocked=false,operatingTimer=null,operatingClockOffset=0,operatingPolicy=null;
 const WRITE_STATUS_MESSAGES = {
  checking:'กำลังตรวจการเชื่อมต่อ · พักการบันทึก',
@@ -804,21 +804,91 @@ async function flushOnline(){
  }finally{syncBusy=false;syncPromise=null;updateSyncNotice();}})();return syncPromise;
 }
 function supabasePush(){if(!authIdentity||!remoteBase)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>flushOnline(),350);}
-async function refreshLiveData(){
- if(await supabaseFetch()&&isAdmin()){
-  if(await loadCustomerReviews())queueDuplicateAlert();
+// Keep the foreground/debt retry cadence; a hidden idle admin needs only a fallback.
+const LIVE_POLL_VISIBLE_MS=15000,LIVE_POLL_HIDDEN_ADMIN_MS=60000;
+let liveRefreshState=null;
+function liveRefreshSession(){
+ const identity=authIdentity,url=supaCfg()?.url;
+ if(!identity||!url){clearTimeout(liveRefreshState?.broadcastTimer);liveRefreshState=null;return null;}
+ if(liveRefreshState?.identity!==identity||liveRefreshState?.url!==url){
+  clearTimeout(liveRefreshState?.broadcastTimer);
+  liveRefreshState={identity,url,lastStartedAt:null,pending:null,followUp:false,forceReviews:false,broadcastTimer:null};
  }
+ return liveRefreshState;
+}
+// The review list has its own single-flight promise. It must never hold up
+// freshy_read or a payment retry when the list response is slow.
+async function refreshLiveReviews(state,force){
+ const review=customerReviewSession();
+ // A list started before the invalidation may still contain the old decision.
+ if(force&&review.pending)await review.pending;
+ if(liveRefreshSession()!==state||!isAdmin()||operatingLocked||navigator.onLine===false)return;
+ const loaded=await loadCustomerReviews(force);
+ if(liveRefreshSession()!==state||!isAdmin())return;
+ if(loaded)queueDuplicateAlert();
+ else if(force)state.forceReviews=true;
+}
+async function refreshLiveData(reason='event'){
+ const state=liveRefreshSession();
+ if(!state||navigator.onLine===false)return false;
+ const visible=document.visibilityState==='visible',admin=isAdmin();
+ if(reason==='poll'){
+  if(!visible&&!admin)return false;
+  const paymentPending=admin&&!visible&&paymentQueue().some(command=>!command.failed);
+  // The timer already runs every 15s. Do not push a visible/urgent poll back
+  // by another full tick just because a broadcast arrived between ticks.
+  if(state.pending)return false;
+  if(!visible&&!paymentPending&&state.lastStartedAt!==null&&Date.now()-state.lastStartedAt<LIVE_POLL_HIDDEN_ADMIN_MS)return false;
+ }
+ if(reason==='online'&&admin)state.forceReviews=true;
+ if(state.pending){
+  // An event received after a read started may describe a newer commit.
+  if(reason==='broadcast'||reason==='online')state.followUp=true;
+  return state.pending;
+ }
+ // Consume a scheduled broadcast if an explicit refresh/poll already covers it.
+ clearTimeout(state.broadcastTimer);state.broadcastTimer=null;
+ state.pending=(async()=>{
+  let ok=false;
+  do{
+   state.followUp=false;
+   clearTimeout(state.broadcastTimer);state.broadcastTimer=null;
+   const forceReviews=state.forceReviews;
+   state.forceReviews=false;
+   state.lastStartedAt=Date.now();
+   ok=await supabaseFetch();
+   if(liveRefreshSession()!==state)return false;
+   if(navigator.onLine===false){state.forceReviews=state.forceReviews||forceReviews;return false;}
+   if(isAdmin()){
+    if(ok)void refreshLiveReviews(state,forceReviews).catch(()=>{
+     // Retain an invalidation for the next normal cycle, without a retry loop.
+     if(forceReviews)state.forceReviews=true;
+    });
+    else if(forceReviews)state.forceReviews=true;
+   }
+  }while(state.followUp&&liveRefreshSession()===state&&navigator.onLine!==false);
+  return ok;
+ })();
+ try{return await state.pending;}finally{state.pending=null;}
 }
 async function startRealtime(){
- if(!authIdentity||!supaCfg())return;
+ const state=liveRefreshSession();
+ if(!state)return;
  const client=authFor(supaCfg());
  if(realtimeChannel){try{await client.removeChannel(realtimeChannel);}catch(e){}}
+ if(liveRefreshSession()!==state)return;
  // Broadcast carries no business data; receivers fetch only after a successful commit.
  // This avoids the high CPU cost of decoding Postgres WAL on small Supabase plans.
  realtimeChannel=client.channel('freshy-data-v1',{config:{broadcast:{self:false}}})
   .on('broadcast',{event:'freshy-updated'},message=>{
-   if(message?.payload?.customerReviews&&isAdmin())void loadCustomerReviews(true);
-   if(!realtimeRefreshTimer)realtimeRefreshTimer=setTimeout(()=>{realtimeRefreshTimer=null;if(document.visibilityState==='visible'||isAdmin())void refreshLiveData();},700);
+   if(liveRefreshSession()!==state||navigator.onLine===false)return;
+   if(document.visibilityState!=='visible'&&!isAdmin())return;
+   if(message?.payload?.customerReviews&&isAdmin())state.forceReviews=true;
+   // Batch a burst of events, including review events, into one read cycle.
+   if(state.broadcastTimer===null)state.broadcastTimer=setTimeout(()=>{
+    state.broadcastTimer=null;
+    if(liveRefreshSession()===state&&(document.visibilityState==='visible'||isAdmin()))void refreshLiveData('broadcast');
+   },700);
   })
   .subscribe(status=>{if(status==='SUBSCRIBED'&&session&&!syncBusy&&!syncBlocked&&!FreshySync.diff(remoteBase,FreshySync.shared(DB)).length)setStatus('เชื่อมต่อฐานข้อมูลแบบเรียลไทม์','ok');});
 }
@@ -2064,11 +2134,11 @@ function customerReviewError(error){
  return writePauseMessage()||reviewUnavailable;
 }
 function loadCustomerReviews(retry=false){
- if(!isAdmin()||!authIdentity)return Promise.resolve(false);
+ if(!isAdmin()||!authIdentity||navigator.onLine===false)return Promise.resolve(false);
  const state=customerReviewSession();
  if(state.pending)return state.pending;
  // Poll the confirmed decisions so a missed broadcast cannot leave alerts stale.
- const delay=state.error?30000:15000;
+ const delay=30000;
  if(!retry&&Date.now()-(state.checkedAt||0)<delay)return Promise.resolve(state.loaded);
  const reviews=state.reviews,wasLoaded=state.loaded,oldError=state.error;
  state.pending=rpc('freshy_customer_duplicates',{action:'list'}).then(result=>{
@@ -3249,7 +3319,7 @@ const mobileNavScrim=$('#mobileNavScrim');
 if(mobileNavScrim)mobileNavScrim.addEventListener('click', () => setSidebarOpen(false, true));
 
 /* ============================================================
-   REAL TIME SYNC (broadcast ทันที, polling สำรองทุก 15 วินาที)
+   REAL TIME SYNC (broadcast ทันที, polling สำรองตามสถานะแท็บ)
    ============================================================ */
 let lastDataHash='';
 function dataHash(){return [DB.debtors.length,DB.cashsales.length,DB.audit.length,DB.customers.length].join('_');}
@@ -3261,8 +3331,8 @@ setInterval(()=>{
   if(h!==lastDataHash){lastDataHash=h;renderPage();renderIcons();}
   // ถ้าโหมด Sheets จะดึงจาก /api/sheets ทุก 15 วินาที
 },15000);
-// Broadcast refreshes immediately; a visible-tab poll recovers missed events.
-setInterval(()=>{if(authIdentity&&(document.visibilityState==='visible'||isAdmin()))void refreshLiveData();},15000);
+// Check the local scheduler every 15s; only due sessions make network requests.
+setInterval(()=>{if(authIdentity)void refreshLiveData('poll');},LIVE_POLL_VISIBLE_MS);
 
 /* ============================================================
    INIT
@@ -3287,9 +3357,9 @@ themeControls.forEach(control => control.addEventListener('change', () => {
 applyTheme();
 systemTheme.addEventListener('change', applyTheme);
 function setStatus(text,cls){const el=$('#modeTag');if(!el)return;el.className='status-tag '+(cls||'info');const t=$('#modeTagText');if(t)t.textContent=text;}
-window.addEventListener('online',()=>{if(authIdentity){if(writeState!=='session')setWriteState('checking');void refreshLiveData();}else setStatus(DB.settings.db.mode==='supabase'?'ออนไลน์ · กรุณาเข้าสู่ระบบ':'โหมดสาธิต','info');});
+window.addEventListener('online',()=>{if(authIdentity){if(writeState!=='session')setWriteState('checking');void refreshLiveData('online');}else setStatus(DB.settings.db.mode==='supabase'?'ออนไลน์ · กรุณาเข้าสู่ระบบ':'โหมดสาธิต','info');});
 window.addEventListener('offline',()=>{safeCache();setWriteState(writeState==='session'?'session':'offline');setStatus('ขาดการเชื่อมต่ออินเทอร์เน็ต','warn');});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){enforceOperatingHours();if(authIdentity)void refreshLiveData();}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){enforceOperatingHours();if(authIdentity)void refreshLiveData('visible');}});
 window.addEventListener('pagehide',()=>{if(authIdentity)safeCache();});
 if(!navigator.onLine)setStatus('ไม่มีการเชื่อมต่ออินเทอร์เน็ต','err');
 if(DB.settings.db.mode==='supabase')setStatus('ออนไลน์ · กรุณาเข้าสู่ระบบ','info');
