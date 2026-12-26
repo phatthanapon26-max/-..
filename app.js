@@ -39,7 +39,7 @@ function bindSearch(input,onValue,render){
    render();
    const next=document.getElementById(input.id);
    if(focus&&next&&next!==input){next.focus({preventScroll:true});if(Number.isInteger(start))next.setSelectionRange(start,end);}
-  },160);
+  },65);
  };
  input.addEventListener('compositionstart',()=>{
   composing=true;
@@ -1498,9 +1498,28 @@ function districtHint(id) {
 function villageFilterMatches(row, region, value) {
   return region === 'nai' ? String(row.moo) === value : FreshyDistricts.key(row.village) === FreshyDistricts.key(value);
 }
-function matchesDebtSearch(row, query) {
-  const village = row.area === 'nai' ? 'บ้านนาไฮ' : row.village;
-  return [row.customerName, village, FreshyDistricts.districtFor(DB.villages,row)].some(value => String(value || '').includes(query));
+// Search-only normalization: never use this to merge, select or update customer identities.
+function normalizeDebtQuery(value) {
+  return String(value ?? '').normalize('NFKC').toLocaleLowerCase('th').replace(/[\s\u200b\u200c\u200d\ufeff]+/g,'');
+}
+function matchesDebtSearch(row, query, preparedQuery=normalizeDebtQuery(query), districtFor=row=>FreshyDistricts.districtFor(DB.villages,row)) {
+  if(!preparedQuery)return true;
+  const village=row.area==='nai'?'บ้านนาไฮ':row.village;
+  return normalizeDebtQuery(row.customerName).includes(preparedQuery) ||
+    normalizeDebtQuery(village).includes(preparedQuery) ||
+    normalizeDebtQuery(districtFor(row)).includes(preparedQuery);
+}
+function debtLocationKey(row){return JSON.stringify([row.area,row.village||'',row.villageId||'']);}
+function customerNameMatches(customers,area,query) {
+  const q=normalizeDebtQuery(query);
+  if(!q)return [];
+  const matches=[];
+  for(const c of customers){
+    if(c.duplicateArchive||c.area!==area)continue;
+    const name=normalizeDebtQuery(c.name),code=normalizeDebtQuery(c.code);
+    if(name.includes(q)||code.includes(q))matches.push({c,rank:c.name===query||code===q?0:name.startsWith(q)?1:2});
+  }
+  return matches.sort((a,b)=>a.rank-b.rank).map(x=>x.c);
 }
 let debtorFilter={nai:'all',kaset:'all',phu:'all',extra:'all'}, debtorSearch='';
 let custSearch={nai:'',other:''}, custCredit={nai:'all',other:'all'};
@@ -1577,7 +1596,7 @@ function renderDeletedRecovery(){
  $('#pageContent').querySelectorAll('.restoreDeletedDebt').forEach(button=>button.onclick=async()=>{if(!confirm('กู้คืนรายการนี้ด้วยยอดและสถานะเดิม?'))return;button.disabled=true;try{await adminDebtRequest('restore',{archiveId:button.dataset.id});await loadDeletedRecovery();toast('กู้คืนรายการแล้ว','success');}catch(e){recoveryError=e.message;button.disabled=false;if(/รหัสผ่าน|ยืนยัน/.test(e.message)){lockRecovery();renderDeletedRecovery();}else toast(e.message,'error');}});
 }
 
-const compactDebtorLayout=matchMedia('(hover: none) and (pointer: coarse), (max-width: 900px) and (pointer: none)');
+const compactDebtorLayout=matchMedia('(max-width: 768px), (max-width: 900px) and (pointer: coarse)');
 compactDebtorLayout.addEventListener('change',()=>{
  const area=DEBT_REGIONS[currentPage];
  if(area)renderDebtors(area);
@@ -1644,6 +1663,7 @@ function renderDebtors(area){
           ${area==='extra'?'<select id="extraDebtDistrict" aria-label="เลือกอำเภอ"></select>':''}
           <div class="filter-chips"></div>
         </div>
+        <div class="debtor-quick-matches" id="debtorQuickMatches" hidden></div>
         <div class="debtor-cards"></div>
         <div class="pager"><button class="btn btn-ghost btn-sm" id="debtPrev">ก่อนหน้า</button><span id="debtResultCount" role="status"></span><button class="btn btn-ghost btn-sm" id="debtNext">ถัดไป</button></div>
       </div>`;
@@ -1678,15 +1698,46 @@ function renderDebtors(area){
 }
 function renderDebtorResults(area){
   const compact=compactDebtorLayout.matches;
-  let rows=scopeRows(DB.debtors).filter(d=>inDebtRegion(d,area)&&d.status==='unpaid');
+  // Cache only for this render, so changes from realtime sync never leave a stale index.
+  const regionCache=new Map(),districtCache=new Map();
+  const cachedRegion=d=>{const key=debtLocationKey(d);if(!regionCache.has(key))regionCache.set(key,inDebtRegion(d,area));return regionCache.get(key);};
+  const cachedDistrict=d=>{const key=debtLocationKey(d);if(!districtCache.has(key))districtCache.set(key,FreshyDistricts.districtFor(DB.villages,d));return districtCache.get(key);};
+  let rows=scopeRows(DB.debtors).filter(d=>d.status==='unpaid'&&cachedRegion(d));
   const f=debtorFilter[area];
   if(f!=='all')rows=rows.filter(d=>villageFilterMatches(d,area,f));
-  if(debtorSearch)rows=rows.filter(d=>matchesDebtSearch(d,debtorSearch));
+  const search=normalizeDebtQuery(debtorSearch);
+  if(search)rows=rows.filter(d=>matchesDebtSearch(d,debtorSearch,search,cachedDistrict));
   const groups={};
   rows.forEach(d=>{(groups[d.customerId]=groups[d.customerId]||[]).push(d);});
   let cardsHtml='';
   const pageSize=compact||window.matchMedia('(max-width:768px)').matches?10:30;
-  const ids=Object.keys(groups),pages=Math.max(1,Math.ceil(ids.length/pageSize));debtorPage[area]=Math.min(debtorPage[area],pages-1);const customerMap=new Map(DB.customers.map(c=>[c.id,c]));
+  const ids=Object.keys(groups);
+  const query=search;
+  if(query) {
+    const ranks=new Map(ids.map(id=>{const name=normalizeDebtQuery(groups[id][0].customerName);return [id,name===query?0:name.startsWith(query)?1:name.includes(query)?2:3];}));
+    ids.sort((a,b)=>ranks.get(a)-ranks.get(b));
+  }
+  const pages=Math.max(1,Math.ceil(ids.length/pageSize));
+  debtorPage[area]=Math.min(debtorPage[area],pages-1);
+  const customerMap=new Map(DB.customers.map(c=>[c.id,c]));
+  const quick=$('#debtorQuickMatches');
+  if(quick){
+    quick.hidden=!query||!ids.length;
+    quick.innerHTML=quick.hidden?'':ids.slice(0,8).map(id=>{
+      const row=groups[id][0],customer=customerMap.get(id)||{};
+      return `<button type="button" data-quick-id="${esc(id)}"><strong>${esc(row.customerName)}</strong><small>${esc(customer.code||'')} · ${esc(row.area==='nai'?'หมู่ '+row.moo:row.village||'')}</small></button>`;
+    }).join('');
+    quick.onclick=event=>{
+      const button=event.target.closest('[data-quick-id]');
+      if(!button)return;
+      const index=ids.indexOf(button.dataset.quickId);
+      if(index<0)return;
+      debtorPage[area]=Math.floor(index/pageSize);
+      renderDebtorResults(area);
+      const card=[...document.querySelectorAll('.debtor-card')].find(el=>el.dataset.cid===button.dataset.quickId);
+      if(card)card.scrollIntoView({block:'start',behavior:'instant'});
+    };
+  }
   ids.slice(debtorPage[area]*pageSize,(debtorPage[area]+1)*pageSize).forEach((cid,index)=>{
     const list=groups[cid].sort((a,b)=>a.debtDate<b.debtDate?-1:1);
     const c=customerMap.get(cid)||{};
@@ -1767,7 +1818,7 @@ function openAddDebtor(region){
       <p style="font-size:13px;color:var(--muted);margin-bottom:12px">เลือกชื่อลูกหนี้ กรอกจำนวนและยอดเงิน แล้วกดปุ่มบันทึกด้านล่าง</p>
       <div class="form-grid debt-form-grid">
         <div class="field full" style="position:relative"><label>ชื่อลูกหนี้ <span style="color:var(--red)">*</span></label>
-          <input id="f_name" class="f-step" autocomplete="off" placeholder="พิมพ์ชื่อลูกหนี้...">
+          <input id="f_name" class="f-step" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="f_nameSug" placeholder="พิมพ์ชื่อหรือรหัสลูกค้า...">
           <div class="search-suggest hidden" id="f_nameSug" style="position:absolute;top:auto;left:0;right:0;z-index:40"></div>
         </div>
         <div class="field"><label>รหัสลูกหนี้ (ระบบรันอัตโนมัติ)</label><input id="f_code" readonly style="background:#f1f3f6;font-weight:700;color:var(--navy2)" value="รอพิมพ์ชื่อ"></div>
@@ -1791,11 +1842,12 @@ function openAddDebtor(region){
     else{selectedCustId=null;codeI.value=nextCustomerCode();}
     updateVillageCode(); refreshDistrict();
   }
+  const suggestedNewCode=nextCustomerCode();
   nameI.addEventListener('input',()=>{
     const v=nameI.value.trim();
-    const results=v?DB.customers.filter(c=>!c.duplicateArchive&&c.area===area&&c.name.includes(v)):[];
+    const results=customerNameMatches(DB.customers,area,v);
     const exact=results.filter(c=>c.name===v);
-    const matches=exact.concat(results.filter(c=>c.name!==v)).slice(0,6);
+    const matches=exact.concat(results.filter(c=>c.name!==v)).slice(0,10);
     if(v&&matches.length){
       sug.innerHTML=matches.map(c=>`<div data-id="${esc(c.id)}">${esc(c.name)} · ${esc(c.code)}${area==='nai'?' · หมู่ '+esc(c.moo):' · '+esc(c.village)}</div>`).join('');
       sug.classList.remove('hidden');
@@ -1803,8 +1855,8 @@ function openAddDebtor(region){
         const c=DB.customers.find(x=>!x.duplicateArchive&&String(x.id)===d.dataset.id);if(!c)return;nameI.value=c.name;applyCustomer(c);sug.classList.add('hidden');areaI.focus();
       }));
       if(exact.length===1)applyCustomer(exact[0]);
-      else{selectedCustId=null;codeI.value=exact.length?'เลือกชื่อลูกค้าจากรายการ':nextCustomerCode()+' (ลูกค้าใหม่)';}
-    }else{sug.classList.add('hidden');selectedCustId=null;codeI.value=v?nextCustomerCode()+' (ลูกค้าใหม่)':'รอพิมพ์ชื่อ';}
+      else{selectedCustId=null;codeI.value='เลือกชื่อลูกค้าจากรายการ';}
+    }else{sug.classList.add('hidden');selectedCustId=null;codeI.value=v?suggestedNewCode+' (ลูกค้าใหม่)':'รอพิมพ์ชื่อ';}
   });
   // Enter navigation
   const steps=()=>[...$('#modalBox').querySelectorAll('.f-step')];
@@ -1817,7 +1869,7 @@ function openAddDebtor(region){
         if(exact.length>1&&!selectedCustId){toast('พบชื่อซ้ำ กรุณาเลือกรหัสลูกค้าจากรายการ','info');return;}
         if(exact.length===1){applyCustomer(exact[0]);sug.classList.add('hidden');focusNext(el);return;}
         const first=sug.querySelector('div');
-        if(!sug.classList.contains('hidden')&&first){first.click();return;}
+        if(!sug.classList.contains('hidden')&&first){toast('กรุณาเลือกชื่อและรหัสลูกค้าจากรายการ','info');return;}
         if(!nameI.value.trim()){toast('กรุณาพิมพ์ชื่อลูกหนี้ก่อน','error');return;}
         if(!selectedCustId)applyCustomer(null);
         sug.classList.add('hidden');

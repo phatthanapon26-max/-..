@@ -58,3 +58,26 @@ body{background:radial-gradient(ellipse at 90% 0%,#d9e8ff80,transparent 40%),rad
 }
 
 @media screen and (min-width:901px) and (max-width:959px){.sidebar{width:220px!important;flex:0 0 220px!important}}
+
+/* Results above the cards make long debtor lists easier to navigate on mobile. */
+.debtor-quick-matches[hidden]{display:none!important}
+.debtor-quick-matches{display:none}
+@media screen and (max-width:768px){
+  .debtor-quick-matches:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--border);border-radius:14px;background:var(--card);margin:0 0 12px;max-height:260px;overflow:auto}
+  .debtor-quick-matches button{border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text);text-align:left;padding:10px 13px;min-height:48px;font:inherit;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+  .debtor-quick-matches button:last-child{border-bottom:0}
+  .debtor-quick-matches button small{color:var(--muted);font-size:12px}
+  .debtor-card{scroll-margin-top:125px}
+  #debtorSearch,#paySearch,#custSearch,#f_name{font-size:16px!important;min-height:44px}
+  #f_nameSug.search-suggest{position:static!important;max-height:210px;overflow:auto;margin-top:6px;box-shadow:none}
+  #f_nameSug.search-suggest div{min-height:48px;padding:11px 12px;font-size:14px;overflow-wrap:anywhere}
+}
+
+@media screen and (max-width:768px){
+  #invoiceSearchForm{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  #invoiceSearchForm input{grid-column:1 / -1;width:100%;min-width:0;font-size:16px;min-height:44px}
+  #invoiceSearchForm button,.invoice-actions .btn{min-height:44px}
+  .invoice-manager-card{padding:14px!important}
+  .invoice-manager-card header{flex-wrap:wrap;gap:5px!important;overflow-wrap:anywhere}
+  .invoice-actions{display:grid!important;grid-template-columns:minmax(0,1fr);gap:7px}
+}
