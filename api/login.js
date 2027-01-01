@@ -66,6 +66,7 @@ module.exports=async(req,res)=>{
   }
   const session=await signInWithIdentifier(identifier,password);
   if(!session?.access_token||!session.refresh_token)throw new C.HttpError(502,'ระบบเข้าสู่ระบบยังไม่พร้อม');
-  return res.json({ok:true,access_token:session.access_token,refresh_token:session.refresh_token});
+  await C.authenticate({headers:{authorization:'Bearer '+session.access_token}},true);
+  return res.json({ok:true,access_token:session.access_token});
  }catch(error){return C.fail(res,error);}
 };
